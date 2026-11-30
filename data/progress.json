@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 23,
+  "completed_count": 24,
   "lessons": [
     {
       "number": 1,
@@ -660,10 +660,34 @@
     },
     {
       "number": 24,
-      "status": "not_started",
-      "attempts": [],
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-01",
+          "answers": [
+            "B",
+            "A",
+            "C",
+            "D",
+            "A",
+            "C",
+            "B",
+            "D",
+            "A",
+            "C"
+          ],
+          "score": 15,
+          "max_score": 15,
+          "correct_count": 10,
+          "notes": "第24講「Linuxのディレクトリ構造と基本コマンド」四択10問全問正解、15/15点。絶対・相対パス、cd、主要ディレクトリ、find/grep、ls -l、パス誤り、/dataマウント、df/du、ログ容量、JP1実行環境を理解。全40選択肢の解説を実施。四択上の弱点なし。実機操作は未評価。"
+        }
+      ],
       "weaknesses": [],
-      "review_topics": []
+      "review_topics": [
+        "発展：No such file or directoryとPermission deniedの切り分け（パス・存在・権限）",
+        "発展：dfとduで容量不足を調査し、ログを無断削除しない対策を選ぶ",
+        "発展：/dataの実マウントとDBの保存先を確認する"
+      ]
     },
     {
       "number": 25,
