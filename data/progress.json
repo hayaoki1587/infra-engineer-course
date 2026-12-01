@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 24,
+  "completed_count": 25,
   "lessons": [
     {
       "number": 1,
@@ -691,10 +691,34 @@
     },
     {
       "number": 25,
-      "status": "not_started",
-      "attempts": [],
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-02",
+          "answers": [
+            "C",
+            "A",
+            "D",
+            "B",
+            "A",
+            "C",
+            "B",
+            "D",
+            "A",
+            "C"
+          ],
+          "score": 15,
+          "max_score": 15,
+          "correct_count": 10,
+          "notes": "第25講「Linuxのユーザー・グループ・sudo・権限」四択10問全問正解、15/15点。グループ、UID/GID、rwx、chmod 750、JP1権限エラー、sudoers、ディレクトリx、umask 022、最小権限設計を理解。全40選択肢解説済み。四択上の弱点なし。実機操作は未評価。"
+        }
+      ],
       "weaknesses": [],
-      "review_topics": []
+      "review_topics": [
+        "発展：ls -lの所有者・グループ・その他の権限を実際に読み取る",
+        "発展：Permission deniedを実行ユーザー・途中のディレクトリ・ファイル・ACL/SELinuxで切り分ける",
+        "発展：chmod 777や過剰なsudoを避け、必要最小限の権限を設計する"
+      ]
     },
     {
       "number": 26,
