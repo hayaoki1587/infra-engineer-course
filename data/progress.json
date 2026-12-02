@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 27,
+  "completed_count": 28,
   "lessons": [
     {
       "number": 1,
@@ -784,10 +784,34 @@
     },
     {
       "number": 28,
-      "status": "not_started",
-      "attempts": [],
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-03",
+          "answers": [
+            "B",
+            "D",
+            "A",
+            "C",
+            "B",
+            "D",
+            "A",
+            "C",
+            "B",
+            "D"
+          ],
+          "score": 15,
+          "max_score": 15,
+          "correct_count": 10,
+          "notes": "第28講「Linuxのネットワーク設定・名前解決・疎通確認」四択10問全問正解、15/15点。IP・ポート、経路、DNS、pingの限界、LB/VIP、127.0.0.1待受、旧IP名前解決、timeout調査、遠隔設定変更の切戻し、HTTP200と業務正常性の違いを理解。全40選択肢解説済み。四択上の明確な弱点なし。実機技能は未評価。"
+        }
+      ],
       "weaknesses": [],
-      "review_topics": []
+      "review_topics": [
+        "発展：getentとDNS直接照会の差、/etc/hosts・名前解決順序を切り分ける",
+        "発展：Connection refusedとtimeoutをss・ip route・FW・アプリログで調査する",
+        "発展：ICMP→TCP→HTTP→DB更新の各段階を実機で検証する"
+      ]
     },
     {
       "number": 29,
