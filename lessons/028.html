@@ -1,0 +1,100 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第28講｜Linuxのネットワーク設定・名前解決・疎通確認</title><link rel="stylesheet" href="../style.css"><style>main{max-width:900px;margin:auto;padding:24px;line-height:1.9}article p{margin:0 0 1.15em}article h2{margin:2em 0 .85em}article ol,article ul{padding-left:1.5em;margin:1em 0 1.3em}article li{margin:.45em 0}pre{overflow:auto;padding:16px;background:#f3f4f6}p{overflow-wrap:anywhere}img{max-width:100%;height:auto}table{width:100%;border-collapse:collapse;display:block;overflow-x:auto}td,th{border:1px solid #aab4c0;padding:8px;text-align:left}figure{margin:20px 0}figcaption{font-size:.85rem;color:#526071}</style></head><body><header><nav><a href="../index.html">講義一覧</a> ｜ <a href="../progress.html">進捗</a></nav></header><main><nav><a href="027.html">前講：第27講</a> ｜ 第28講 / 全224講 ｜ 次講：第29講（未公開）</nav><article><h1>第28講 Linuxのネットワーク設定・名前解決・疎通確認</h1>
+<p><strong>第3編 OS｜全224講中第28講</strong></p>
+<p><strong>到達目標</strong>：IP・サブネット・経路・DNS・LB・待受ポートを説明し、通信障害を段階的に切り分け、変更の影響と切戻しを判断できる。</p>
+<p><strong>資料・照合状況</strong>：一般的なLinux・IPv4・DNS・TCP・ICMPの原理に基づく。特定OS・製品版の公式資料は未照合。コマンド未実行、アドレス・ホスト名・障害例は架空。</p>
+<p><strong>重要度</strong>：A必須＝IP・経路・DNS・ping・ss・curl・障害切り分け、B理解補助＝サブネット・LB/VIP・永続設定、C発展＝冗長化・製品応用。</p>
+<h2>1. 背景：ログの次は通信経路</h2>
+<p>第27講ではConnection refusedをログで発見しました。ログが示すのは接続拒否という事実であり、AP停止・ポート違い・設定ミスのどれが原因かは未確定です。今回は名前解決→経路→ポート待受→HTTP応答の順で原因を絞ります。</p>
+<h2>2. 通信の基本：IPとポート</h2>
+<p>IPアドレスは通信相手を識別する番号、ポート番号は相手の中のサービスの窓口です。例えば192.0.2.20:8080はIPアドレス192.0.2.20のTCPポート8080です。TCPは接続を確立してデータを順序通り届ける通信方式です。アドレスは説明用です。</p>
+<h2>3. 正常な通信の流れ</h2>
+<p>Webがapp.example.test:8080へ接続する場合、①名前をIPへ変換、②OSが宛先への経路を決定、③ネットワーク機器を通過、④APの8080番待受が接続を受け付け、⑤APが要求を処理します。パケットはネットワークで運ぶデータの単位です。④まで成功してもAPがDBに接続できなければ業務は失敗します。</p>
+<h2>4. NICとサブネット</h2>
+<p>NIC（Network Interface Card）はサーバをネットワークへ接続するインターフェースです。仮想NICもあります。サブネットは同じネットワーク範囲として扱うアドレスのまとまりです。192.0.2.10/24の/24は先頭24ビットがネットワーク部分という意味で、192.0.2.20は同じ192.0.2.0/24に属します。ただし同じ範囲でも必ず疎通するとは限りません。</p>
+<h2>5. ip addrでIP設定を確認</h2>
+<p>現在のNIC名・状態・IPアドレスを確認します。コマンドは未実行です。</p>
+<pre><code>
+ip addr show
+
+ip -br addr
+
+</code></pre>
+<p>架空の出力は「ens160 UP 192.0.2.10/24」です。ens160はNIC名、UPは状態、末尾はIPとネットワーク範囲です。IP未設定、DOWN、想定外アドレスならネットワーク管理設定を調べます。UPだけで通信成功とは言えません。</p>
+<h2>6. ルータ・デフォルトゲートウェイ・経路</h2>
+<p>ルータは別のネットワークへデータを転送する機器・機能です。デフォルトゲートウェイはより具体的な経路がない場合の転送先です。</p>
+<pre><code>
+ip route show
+
+ip route get 198.51.100.20
+
+</code></pre>
+<p>架空の表示「default via 192.0.2.1 dev ens160」は既定経路の次の転送先が192.0.2.1であることを示します。経路が存在しても宛先まで到達できる保証はありません。</p>
+<h2>7. DNSと名前解決</h2>
+<p>DNS（Domain Name System）はホスト名をIPアドレスなどに対応付ける仕組みです。名前解決とは接続に使うアドレスを求める処理です。</p>
+<pre><code>
+getent ahosts app.example.test
+
+cat /etc/resolv.conf
+
+</code></pre>
+<p>前者はOSの名前解決経路に従ってアドレスを調べ、後者はDNS設定の手掛かりを確認します。systemd-resolvedなどの管理下では別途実際の設定も調べます。名前が解決できないときは綴り、/etc/hosts、DNSサーバ、検索ドメインを確認します。</p>
+<h2>8. DNS名・LBのVIP・実サーバIP</h2>
+<p>LB（Load Balancer）は要求を複数サーバへ振り分ける仕組みです。VIP（Virtual IP）は利用者が接続する仮想的なIPアドレスです。架空例：web.example.test→198.51.100.10（LBのVIP）→192.0.2.11または192.0.2.12（実サーバ）。DNSが返すIPは必ずしも実サーバIPではありません。ただしDNSが常にVIPを返すとも限らず、構成次第です。</p>
+<h2>9. 構成図：名前解決から業務応答</h2>
+<p>図ではDNSへの問い合わせ、VIPへの接続、LBから実サーバへの転送を分けます。矢印は要求の方向を示します。</p>
+<figure><img src="../assets/lesson028/network-path.svg" alt="DNS・LB・実サーバの通信構成"><figcaption>DNS・LB・実サーバの通信構成</figcaption></figure>
+<p>名前解決が正しくても、経路やLB、実サーバの待受、AP・DBの応答で失敗することがあります。各段階を独立して確認します。</p>
+<h2>10. pingは何を確認するか</h2>
+<p>pingは主にICMP（Internet Control Message Protocol）という制御メッセージを送って応答を確認します。</p>
+<pre><code>
+ping -c 4 192.0.2.20
+
+</code></pre>
+<p>応答があればICMPが往復した手掛かりです。ただしTCP8080の待受やHTTP成功は保証しません。逆にICMPを禁止する環境ではpingが失敗してもHTTPは使える場合があります。</p>
+<h2>11. 経路上の調査</h2>
+<p>tracepathやtracerouteは途中の中継地点を推定する道具です。インストールされていない環境もあります。</p>
+<pre><code>
+tracepath 198.51.100.20
+
+</code></pre>
+<p>中継地点が表示されなくても、そこが必ず障害箇所とは限りません。ネットワーク機器が調査用メッセージに応答しない場合があります。</p>
+<h2>12. ssでTCP待受を確認</h2>
+<p>サーバ側でTCPポートが待ち受けているか確認します。</p>
+<pre><code>
+ss -ltnp
+
+</code></pre>
+<p>-lは待受、-tはTCP、-nは数値表示、-pはプロセス情報です。権限によってプロセス名が見えない場合があります。127.0.0.1:8080だけの待受なら通常は別サーバから直接接続できません。0.0.0.0:8080は全IPv4ローカルアドレスでの待受です。待受があってもFWで通信できない場合があります。</p>
+<h2>13. curlでHTTP応答を確認</h2>
+<p>curlはHTTPなどの要求を送るコマンドです。HTTPはWebの要求と応答の方式です。</p>
+<pre><code>
+curl -I --connect-timeout 3 http://192.0.2.20:8080/
+
+</code></pre>
+<p>-IはHEAD要求によるヘッダー確認で、HEAD非対応のサービスでは別の確認方法が必要です。HTTP200は要求成功の一例、502はプロキシ等が上流から適切な応答を得られない状態です。HTTP200でもDB更新やログインの成功は保証しません。</p>
+<h2>14. 通信エラーの意味</h2>
+<table><thead>
+<tr><th>観測症状</th><th>まず分かること</th><th>次に確認するもの</th></tr>
+</thead><tbody>
+<tr><td>名前解決エラー</td><td>名前から宛先を得られない</td><td>名前・DNS・hosts</td></tr>
+<tr><td>Connection refused</td><td>接続が拒否された</td><td>宛先IP・ポート・待受・拒否設定</td></tr>
+<tr><td>Connection timed out</td><td>期限内に接続できない</td><td>経路・FW・宛先・応答</td></tr>
+<tr><td>HTTP 502</td><td>上流から適切な応答を得られない</td><td>Web・AP・DBログ</td></tr>
+</tbody></table>
+<p>FW（Firewall）は通信の許可・拒否を制御する仕組みです。timeoutだけでFWが原因と断定してはいけません。</p>
+<h2>15. 障害①：古いDNS情報</h2>
+<p>APを192.0.2.20から192.0.2.30へ移した後、Webが接続できません。getentが旧IPを返すなら、観測事実は名前解決結果が古いことです。DNSレコード、hosts、キャッシュ、アプリ設定を確認し、変更の影響と承認を経て修正します。修正後は名前解決・TCP接続・業務応答を順に確認します。</p>
+<h2>16. 障害②：ping成功・Web失敗</h2>
+<p>APへのpingは成功するが8080番への接続が失敗します。pingはICMPの往復しか確認していません。APでss -ltnpを使って8080番の待受とアドレスを確認し、Web側でcurlを使ってHTTPを調べます。必要に応じてFW、APログ、宛先設定を照合します。ping成功だけでWeb正常とは判断しません。</p>
+<h2>17. 障害③：IP変更後にSSH切断</h2>
+<p>SSH（Secure Shell）は遠隔から安全にログインする仕組みです。IPや経路を遠隔変更すると、その操作をしている接続自体が切れる場合があります。変更前に管理コンソールなどの代替接続、設定バックアップ、切戻し手順、関係者連絡を準備します。変更後はIP・サブネット・ゲートウェイ・経路を照合します。</p>
+<h2>18. 現在の設定と永続設定</h2>
+<p>ip addrやip routeは主に現在の状態を表示します。一時変更した設定が再起動後も残るとは限りません。Linuxの設定管理にはNetworkManager、systemd-networkd、OS固有方式などがあります。NetworkManager環境ならnmcliで接続設定を調べられます。採用方式とOS版を確認し、現在値と永続値を分けて扱います。</p>
+<h2>19. 設計：固定IP・DNS・LB・冗長化</h2>
+<p>固定IPは宛先を把握しやすい一方、移設時に変更が必要です。DNS名は変更を吸収しやすい一方、名前解決の可用性とキャッシュを考えます。LBは複数実サーバに振り分けられますが、LB自体の冗長化やヘルスチェックが必要です。冗長化とは一部故障時にも続けられるよう複数経路・機器を用意することです。切替・復旧・切戻し条件を設計します。</p>
+<h2>20. Oracle・JP1・Citrixの実務</h2>
+<p>OracleはDBプロセスだけでなく、リスナー（接続受付機能）の待受ポートと実際のDB接続を確認します。JP1ではジョブの実行先・転送先の名前解決、接続先ポート、権限を照合します。Citrixでは利用者端末から接続基盤までの経路、DNS、認証、セッションを分けます。製品版ごとのポートや設定は設計書・マニュアルと照合します。</p>
+<h2>21. 障害対応の型</h2>
+<p>①症状・時刻を記録。②名前解決結果を確認。③自サーバのNIC・IP・経路を確認。④pingなどで補助的に疎通確認。⑤相手の待受ポートを確認。⑥curlなどでアプリ応答を確認。⑦ログを突き合わせて仮説を検証。⑧承認・影響・切戻しを踏まえ対策し、業務応答まで検証します。既に明確なログがあれば関係する段階から調べて構いません。</p>
+<h2>22. まとめと次講</h2>
+<p>IPは通信先、ポートはサービスの窓口です。DNSで名前をIPへ変換し、ルーティングで経路を選び、ssで待受、curlでHTTP応答を調べます。ping成功はHTTP成功ではありません。DNS・LBのVIP・実サーバIPを区別し、設定変更時は遠隔切断リスクと切戻しを考えます。次の第29講は「Windows Serverの構造・役割・管理ツール」です。</p></article><nav><a href="027.html">前講：第27講</a> ｜ <a href="../index.html">講義一覧</a> ｜ 次講：第29講（未公開）</nav></main></body></html>
