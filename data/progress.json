@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 26,
+  "completed_count": 27,
   "lessons": [
     {
       "number": 1,
@@ -753,10 +753,34 @@
     },
     {
       "number": 27,
-      "status": "not_started",
-      "attempts": [],
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-03",
+          "answers": [
+            "B",
+            "A",
+            "C",
+            "B",
+            "D",
+            "B",
+            "C",
+            "D",
+            "A",
+            "C"
+          ],
+          "score": 15,
+          "max_score": 15,
+          "correct_count": 10,
+          "notes": "第27講「Linuxのログ・journal・syslog・障害調査」四択10問全問正解、15/15点。journalctlの用途・絞り込み、journald/rsyslog/syslogの違い、ログ保存先、Connection refusedの読み方、Web/AP/DB/OS障害連鎖、時刻同期、過去ログの保全、集中ログ設計を理解。全40選択肢の解説済み。四択上の明確な弱点なし。実機対応能力は未評価。"
+        }
+      ],
       "weaknesses": [],
-      "review_topics": []
+      "review_topics": [
+        "発展：journalctlの実際の出力から障害時系列を再構成する",
+        "発展：rsyslog設定の入力・フィルタ・出力先を読み取る",
+        "発展：Web502からWeb・AP・DB・OSログを突き合わせ根本原因を検証する"
+      ]
     },
     {
       "number": 28,
