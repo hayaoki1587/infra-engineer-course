@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 28,
+  "completed_count": 29,
   "lessons": [
     {
       "number": 1,
@@ -815,10 +815,34 @@
     },
     {
       "number": 29,
-      "status": "not_started",
-      "attempts": [],
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-03",
+          "answers": [
+            "C",
+            "A",
+            "D",
+            "B",
+            "C",
+            "D",
+            "A",
+            "B",
+            "C",
+            "A"
+          ],
+          "score": 15,
+          "max_score": 15,
+          "correct_count": 10,
+          "notes": "第29講「Windows Serverの構造・役割・管理ツール」四択10問全問正解、15/15点。Windows/LinuxのOS共通点、SCMとServer Manager、IIS、Get-WinEvent、AD DS/DC、Runningと業務正常性、イベントの因果関係、認証障害、Windows Updateと切戻し、役割集約と最小権限を理解。全40選択肢解説済み。四択上の明確な弱点なし。実機技能は未評価。"
+        }
+      ],
       "weaknesses": [],
-      "review_topics": []
+      "review_topics": [
+        "発展：Get-ServiceとGet-WinEventでサービス状態とSystem/Applicationログを照合する",
+        "発展：AD DSとDNS、DCへの通信、時刻同期の依存を説明する",
+        "発展：Windows Update前後の確認・影響・切戻し条件を設計する"
+      ]
     },
     {
       "number": 30,
