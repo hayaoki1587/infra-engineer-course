@@ -1,0 +1,101 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第30講｜Windowsのサービス・イベントログ・タスク管理</title><link rel="stylesheet" href="../style.css"><style>main{max-width:900px;margin:auto;padding:24px;line-height:1.9}article p{margin:0 0 1.15em}article h2{margin:2em 0 .85em}article ol,article ul{padding-left:1.5em;margin:1em 0 1.3em}article li{margin:.45em 0}pre{overflow:auto;padding:16px;background:#f3f4f6}p{overflow-wrap:anywhere}img{max-width:100%;height:auto}table{width:100%;border-collapse:collapse;display:block;overflow-x:auto}td,th{border:1px solid #aab4c0;padding:8px;text-align:left}figure{margin:20px 0}figcaption{font-size:.85rem;color:#526071}</style></head><body><header><nav><a href="../index.html">講義一覧</a> ｜ <a href="../progress.html">進捗</a></nav></header><main><nav><a href="029.html">前講：第29講</a> ｜ 第30講 / 全224講 ｜ 次講：第31講（未公開）</nav><article><h1>第30講 Windowsのサービス・イベントログ・タスク管理</h1>
+<p><strong>第3編 OS｜全224講中第30講</strong></p>
+<p><strong>到達目標</strong>：サービス・イベントログ・タスクの違い、PowerShellによる状態確認、障害時の時系列調査、変更影響と復旧判断を説明できる。</p>
+<p><strong>資料・照合状況</strong>：一般的なWindows Server、SCM、PowerShell、イベントログ、タスクスケジューラの仕組みに基づく。特定Windows Server版・Microsoft公式資料・製品版別仕様は未照合。コマンド未実行、ログ・構成は架空。</p>
+<p><strong>重要度</strong>：A必須＝サービス・ログ・タスク結果・障害切り分け・安全な変更、B理解補助＝依存関係・保存設計・監視、C発展＝自動復旧・冪等性・製品連携。</p>
+<h2>1. 導入：障害時に何を調べるか</h2>
+<p>第29講ではWindows Serverの役割と管理ツールを学びました。今回はサービスが停止した、夜間処理が実行されなかった、という運用の問題を扱います。結論は、<strong>サービス状態・イベントログ・タスクの実行履歴を別々に確認し、時刻と依存関係で結び付ける</strong>ことです。Linuxのsystemctlやjournalctlで行った観測と原因調査は、Windowsでも基本的に同じ考え方です。</p>
+<h2>2. サービス・プロセス・タスクの違い</h2>
+<p><strong>プロセス</strong>は実行中のプログラム、<strong>サービス</strong>はバックグラウンドプログラムをOSが管理する仕組み、<strong>タスク</strong>は指定時刻やイベントでプログラムを起動する予約です。Webサービスは常時動き、午前2時の集計タスクは実行後に終了することがあります。したがってサービスのRunningとタスクの終了は意味が異なります。</p>
+<h2>3. 正常な処理の時系列</h2>
+<p>架空の業務では①OS起動、②Service Control Manager（SCM、サービス制御マネージャー）が業務サービスを起動、③利用者のWeb要求を処理、④午前2時にタスクスケジューラが集計プログラムを起動、⑤処理結果とログを記録、という流れです。<strong>終了コード</strong>はプログラムが終了時に返す番号で、多くのプログラムは0を成功に使いますが、意味は実装次第です。起動成功と業務データの更新成功は別に検証します。</p>
+<h2>4. services.mscでサービスを確認</h2>
+<p>services.mscはサービス管理画面です。状態にはRunning（実行中）、Stopped（停止）などがあります。スタートアップの種類は自動、手動、無効などです。自動でも起動に失敗することがあり、手動でも依存関係や要求で起動する場合があります。まずサービスの正式名、表示名、状態、起動方式を確認します。</p>
+<h2>5. SCMと依存関係</h2>
+<p>SCMはサービスの起動・停止・状態管理を担います。<strong>依存関係</strong>は、あるサービスの動作に別のサービスが必要という関係です。業務サービスが基盤サービスを必要とするなら、基盤側の停止で起動できないことがあります。ただしDBやネットワークなど、サービス設定の依存関係に記載されない業務上の依存先もあります。</p>
+<h2>6. 図解：停止が業務へ波及する</h2>
+<p>次の図の矢印は障害が波及する可能性のある方向を示します。架空の例であり、因果関係はログと設定で確認する必要があります。</p>
+<figure><img src="../assets/lesson030/windows-troubleshooting.svg" alt="Windowsサービス・タスク・イベントログの障害伝播図"><figcaption>Windowsサービス・タスク・イベントログの障害伝播図</figcaption></figure>
+<p>DB接続失敗→業務サービスの異常→Webエラーという経路なら、Webの再起動だけでは直らない場合があります。各段階のサービス状態、イベントログ、アプリ固有ログを照合します。</p>
+<h2>7. Get-Serviceで状態を見る</h2>
+<p>PowerShellはWindows管理のコマンド環境で、Get-Serviceはサービス情報を取得するコマンドレットです。次は未実行の読み取り例です。</p>
+<pre><code>
+Get-Service
+
+Get-Service -Name Spooler
+
+Get-Service -Name Spooler | Format-List Name,DisplayName,Status,StartType
+
+</code></pre>
+<p>Spoolerは印刷関連サービスの例です。StatusがRunningでも、印刷や業務処理が成功する保証はありません。</p>
+<h2>8. サービス構成・依存先の調査</h2>
+<p>必要なサービスと、それに依存するサービスを調べます。sc.exeはWindowsのサービス管理コマンドです。PowerShellの別名scと混同しないようexeを付けます。</p>
+<pre><code>
+Get-Service -Name Spooler -RequiredServices
+
+Get-Service -Name Spooler -DependentServices
+
+sc.exe qc Spooler
+
+</code></pre>
+<p>RequiredServicesは対象が必要とするサービス、DependentServicesは対象に依存するサービスです。sc.exe qcは構成表示です。DB接続などアプリ固有の依存先は別に確認します。</p>
+<h2>9. 再起動操作の注意</h2>
+<p>Start-Service、Stop-Service、Restart-Serviceは状態を変更するコマンドです。観測用のGet-Serviceとは区別します。</p>
+<pre><code>
+# 変更操作の例。承認済みの検証環境以外で実行しない
+
+Restart-Service -Name Spooler
+
+</code></pre>
+<p>本番では利用者影響、依存先、処理途中のデータ、復旧・切戻し方法を確認します。再起動で一時回復しても根本原因が残る場合があります。</p>
+<h2>10. イベントログの役割</h2>
+<p><strong>イベントログ</strong>はWindowsやアプリが出来事を記録した履歴です。イベントビューアー（Event Viewer）はその閲覧GUIです。Linuxのjournalと似た調査目的ですが保存形式は異なります。イベントには時刻、ソース（記録元）、イベントID、レベル、メッセージなどがあります。Errorでも業務停止とは限らず、Informationに原因の手掛かりがあることもあります。</p>
+<h2>11. System・Application・Security</h2>
+<table><thead>
+<tr><th>ログ</th><th>主な内容</th><th>調査例</th></tr>
+</thead><tbody>
+<tr><td>System</td><td>OS・ドライバー・サービス制御</td><td>サービス起動失敗</td></tr>
+<tr><td>Application</td><td>アプリのイベント</td><td>APの例外やDB接続失敗</td></tr>
+<tr><td>Security</td><td>認証・監査</td><td>サインイン・監査記録</td></tr>
+</tbody></table>
+<p>Securityの記録は監査設定や閲覧権限に左右されます。アプリは独自のテキストログを使うこともあり、イベントログだけで情報がそろうとは限りません。</p>
+<h2>12. イベントID・ソース・時刻の読み方</h2>
+<p><strong>イベントID</strong>は記録元が付ける番号です。同じ数字でも記録元や製品版が違えば意味が異なる場合があり、番号だけで原因を確定できません。架空の例で09:12にSystemログへサービス起動失敗、09:13にApplicationログへDB接続失敗が出たら関係を疑いますが、原因と結果の順序は依存関係やアプリログで検証します。</p>
+<h2>13. Get-WinEventで絞り込む</h2>
+<p>Get-WinEventはイベントログを検索するPowerShellコマンドレットです。未実行の例です。</p>
+<pre><code>
+Get-WinEvent -LogName System -MaxEvents 20
+
+Get-WinEvent -FilterHashtable @{LogName='System'; StartTime=(Get-Date).AddHours(-1)} -MaxEvents 50
+
+Get-WinEvent -FilterHashtable @{LogName='System'; Level=2} -MaxEvents 20
+
+</code></pre>
+<p>順に直近20件、過去1時間の最大50件、Errorレベル2の最大20件です。結果が空なら対象ログ・条件・権限・保存期間を確認します。記録が見つからないことは障害がなかった証拠ではありません。</p>
+<h2>14. ログの保存とアクセス制御</h2>
+<p>イベントログには保存容量や上書きの設定があり、古い記録が消えると過去の調査が難しくなります。ログを一定条件で切り替える運用を<strong>ローテーション</strong>と呼びます。保存期間、監査要件、集中保管、閲覧権限を設計します。Securityログには機微情報が含まれ得るため最小権限とし、調査前に安易に消去しません。</p>
+<h2>15. タスクスケジューラの構成</h2>
+<p><strong>タスクスケジューラ（Task Scheduler）</strong>は時刻、OS起動、イベントなどの条件でプログラムを実行する仕組みです。taskschd.mscで確認できます。<strong>トリガー</strong>は開始条件、<strong>操作</strong>は実行するプログラム、<strong>条件</strong>は電源などの制約、<strong>設定</strong>は再試行などの挙動です。実行アカウントと権限も重要です。タスクが登録されているだけでは実行成功とは言えません。</p>
+<h2>16. タスク実行結果の確認</h2>
+<p>最終実行時刻、最終実行結果、履歴を確認します。履歴が無効なら詳細が残らないことがあります。次は未実行例です。</p>
+<pre><code>
+Get-ScheduledTask
+
+Get-ScheduledTaskInfo -TaskName 'ExampleNightlyJob'
+
+</code></pre>
+<p>ExampleNightlyJobは架空の名前です。LastTaskResultが0でも、出力ファイルやDB更新の成功は別に確認します。終了コードの意味は実行プログラムの仕様に依存します。</p>
+<h2>17. 障害①：サービス停止とWebエラー</h2>
+<p>架空の例で午前9時にWebが502を返し、APサービスがStoppedでした。これはサービス停止という観測事実であり、原因は未確定です。①Get-Serviceで状態、②System・Applicationの同時刻イベント、③依存サービス・実行アカウント、④DB・ディスク・ネットワークを調査し、承認のうえ対策します。復旧確認はサービスのRunningだけでなくWebの業務応答まで行います。</p>
+<h2>18. 障害②：夜間タスクが動かない</h2>
+<p>午前2時の集計ファイルが作られない架空の例です。タスクが登録されていても、実行されたとは限りません。トリガーと有効状態、最終実行時刻・結果・履歴、実行アカウントと権限、プログラムのパス・引数・作業ディレクトリ、出力ファイルとアプリログを調べます。ネットワーク共有へアクセスできない設定も候補です。</p>
+<h2>19. 障害③：結果0でもDBが更新されない</h2>
+<p>タスクの最終結果は0なのにDBの集計行が増えていない架空例です。アプリが内部エラーを記録しつつ0を返す、別のDBに接続している、出力先が違うなどの仮説を検証します。終了コードだけでなく、処理件数、ファイル更新、DB更新など<strong>業務上の完了条件</strong>を監視します。</p>
+<h2>20. JP1・Oracle・Citrixの運用との関係</h2>
+<p>JP1でもジョブ実行時刻、実行アカウント、終了コード、標準出力・標準エラー、製品ログを区別します。ただしJP1とWindowsタスクスケジューラは別の仕組みです。OracleではWindowsサービス、リスナー、DBインスタンス、診断ログ、実際のDB接続を分けます。CitrixではWindowsサービスとイベントログに加え、接続・認証・セッションの製品ログを確認します。製品版の仕様は公式マニュアルと設計書で確認します。</p>
+<h2>21. 自動復旧と監視の設計判断</h2>
+<p>サービス停止時の自動再起動は短時間復旧に役立つ場合がありますが、設定不備やDB障害が残れば再起動が繰り返されます。監視はサービス状態、イベントログ、タスク実行時刻・結果、業務上の成功指標を組み合わせます。再試行回数、通知先、停止条件、ログ保全、手動切戻しを決めます。</p>
+<h2>22. 調査から復旧までの手順</h2>
+<p>①症状と時刻を記録、②サービス・タスク状態を確認、③同時刻のSystem・Application・必要に応じSecurityログを確認、④依存先・アカウント・通信・DBを調査、⑤仮説を検証、⑥影響・承認・切戻しを踏まえ対策、⑦業務結果を確認します。ジョブ再実行では二重登録の危険があります。<strong>冪等性</strong>は同じ操作を繰り返しても結果が不適切に増えない性質で、再実行前に確認すべき重要な設計条件です。</p>
+<h2>23. まとめと次講</h2>
+<p>サービスはバックグラウンド処理の管理、タスクスケジューラは条件付き実行の予約、イベントログは出来事の証拠です。Get-Service、Get-WinEvent、Get-ScheduledTaskInfoで観測し、再起動や再実行は影響を評価してから行います。<strong>Running・タスク結果0・HTTP200のいずれも単独では業務正常を保証しません。</strong> 次の第31講は「Windowsのファイル共有・NTFS権限・SMB」です。</p></article><nav><a href="029.html">前講：第29講</a> ｜ <a href="../index.html">講義一覧</a> ｜ 次講：第31講（未公開）</nav></main></body></html>
