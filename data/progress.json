@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 31,
+  "completed_count": 32,
   "lessons": [
     {
       "number": 1,
@@ -908,10 +908,34 @@
     },
     {
       "number": 32,
-      "status": "not_started",
-      "attempts": [],
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-06",
+          "answers": [
+            "A",
+            "B",
+            "C",
+            "D",
+            "A",
+            "C",
+            "A",
+            "D",
+            "B",
+            "C"
+          ],
+          "score": 15,
+          "max_score": 15,
+          "correct_count": 10,
+          "notes": "第32講の四択10問15点満点を全問正解。更新済みファイルと稼働カーネルの違い、apt updateとupgrade、Get-HotFixの確認限界、WindowsUpdateClientイベントID20の調査、変更票の中止条件、HTTP200と業務成功の差、nginx設定エラー、AP-DB間FW拒否、スナップショットとDB整合性、60分変更窓の切戻し判断を適切に選択。全40選択肢を解説。四択上の弱点なし。実機操作・記述式の検証は未実施。"
+        }
+      ],
       "weaknesses": [],
-      "review_topics": []
+      "review_topics": [
+        "発展：WindowsUpdateClient・CBS・DISMログを時系列で関連付けて更新失敗段階を特定する",
+        "発展：Linuxでインストール済みカーネルと稼働カーネル、apt履歴、journalを照合する",
+        "発展：変更票の中止時刻・切戻し時間・業務整合性を含む手順を記述演習する"
+      ]
     },
     {
       "number": 33,
