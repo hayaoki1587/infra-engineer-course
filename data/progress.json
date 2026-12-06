@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 30,
+  "completed_count": 31,
   "lessons": [
     {
       "number": 1,
@@ -877,10 +877,34 @@
     },
     {
       "number": 31,
-      "status": "not_started",
-      "attempts": [],
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-06",
+          "answers": [
+            "B",
+            "C",
+            "A",
+            "D",
+            "B",
+            "C",
+            "A",
+            "D",
+            "A",
+            "B"
+          ],
+          "score": 15,
+          "max_score": 15,
+          "correct_count": 10,
+          "notes": "第31講の四択10問15点満点を全問正解。UNCと実体パス、共有権限とNTFS権限の合成、Get-SmbShareAccess、Get-Aclと継承、TCP445、DNS、監査イベント4656、認証トークン反映、最小権限と切戻しを適切に判断。全40選択肢解説済み。四択上の明確な弱点なし。実機操作は未評価。"
+        }
+      ],
       "weaknesses": [],
-      "review_topics": []
+      "review_topics": [
+        "発展：複数グループ所属・明示的Deny・継承ACEが混在するNTFS実効権限の検証",
+        "発展：検証環境でGet-SmbShareAccessとGet-Aclを照合し、共有側とNTFS側の権限を切り分ける",
+        "発展：SMB監査ログと認証セッションの更新・切戻しを含むアクセス拒否対応"
+      ]
     },
     {
       "number": 32,
