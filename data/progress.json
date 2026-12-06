@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 29,
+  "completed_count": 30,
   "lessons": [
     {
       "number": 1,
@@ -846,10 +846,34 @@
     },
     {
       "number": 30,
-      "status": "not_started",
-      "attempts": [],
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-06",
+          "answers": [
+            "C",
+            "A",
+            "D",
+            "B",
+            "A",
+            "C",
+            "D",
+            "B",
+            "A",
+            "C"
+          ],
+          "score": 15,
+          "max_score": 15,
+          "correct_count": 10,
+          "notes": "第30講改訂版の実務判断型四択10問を全問正解（15/15）。サービス状態と起動方式、RequiredServices、SCMイベント7000、Get-WinEvent、タスク結果0、サービス実行アカウントのログオン失敗、DNS/TCP切り分け、System/Applicationの時系列、夜間タスク未実行、冪等性と二重登録防止を正しく判断。全40選択肢解説済み。四択上の明確な弱点なし。実機操作は未評価。"
+        }
+      ],
       "weaknesses": [],
-      "review_topics": []
+      "review_topics": [
+        "発展：検証環境でGet-Service、sc.exe qcを使いサービス状態・起動方式・実行アカウントを読み取る",
+        "発展：Get-WinEventでSystem/Applicationログを時刻・Provider・イベントIDで突き合わせる",
+        "発展：Get-ScheduledTaskInfoとアプリログ・DB更新件数を照合し、安全な再実行条件を整理する"
+      ]
     },
     {
       "number": 31,
