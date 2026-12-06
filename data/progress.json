@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 32,
+  "completed_count": 33,
   "lessons": [
     {
       "number": 1,
@@ -939,10 +939,34 @@
     },
     {
       "number": 33,
-      "status": "not_started",
-      "attempts": [],
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-06",
+          "answers": [
+            "C",
+            "A",
+            "D",
+            "B",
+            "A",
+            "C",
+            "B",
+            "D",
+            "A",
+            "C"
+          ],
+          "score": 15,
+          "max_score": 15,
+          "correct_count": 10,
+          "notes": "第33講の実務判断型四択10問15点満点を全問正解。Linuxマルチコア%CPU、Windows Get-Process累積CPU秒、availableとswap入出力、ディスク容量とawait、Windowsディスク秒→ms、AP CPUとDB I/O待ち、プロセス別CPUの時系列、diskイベント153の追加確認、JP1集計ジョブとDB競合の安全な切り分け、業務データ整合性まで含む復旧判定を適切に選択。全40選択肢を解説。四択上の弱点なし。実機・記述式は未評価。"
+        }
+      ],
       "weaknesses": [],
-      "review_topics": []
+      "review_topics": [
+        "発展：Linuxのvmstat・iostatの連続出力と業務応答時間からボトルネックを切り分ける",
+        "発展：Windows Get-Counterのプロセス別CPUとPID・アプリログを対応付ける",
+        "発展：JP1ジョブ・Oracle SQL・DB I/Oの時系列を突き合わせ、停止・再実行・整合性確認を記述する"
+      ]
     },
     {
       "number": 34,
