@@ -1,0 +1,127 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第32講｜OSのパッチ・更新・再起動・変更管理</title><link rel="stylesheet" href="../style.css"><style>main{max-width:900px;margin:auto;padding:24px;line-height:1.9}article p{margin:0 0 1.15em}article h2{margin:2em 0 .85em}article ol,article ul{padding-left:1.5em;margin:1em 0 1.3em}article li{margin:.45em 0}pre{overflow:auto;padding:16px;background:#f3f4f6}p{overflow-wrap:anywhere}img{max-width:100%;height:auto}table{width:100%;border-collapse:collapse;display:block;overflow-x:auto}td,th{border:1px solid #aab4c0;padding:8px;text-align:left}figure{margin:20px 0}figcaption{font-size:.85rem;color:#526071}</style></head><body><header><nav><a href="../index.html">講義一覧</a> ｜ <a href="../progress.html">進捗</a></nav></header><main><nav><a href="031.html">前講：第31講</a> ｜ 第32講 / 全224講 ｜ 次講：第33講（未公開）</nav><article><h1>第32講 OSのパッチ・更新・再起動・変更管理</h1>
+<p><strong>第3編 OS｜全224講中第32講</strong></p>
+<p><strong>到達目標</strong>：更新対象、Windows/Linuxの更新内部処理、再起動が必要な理由、コマンド・イベントログの読み方、障害切り分け、切戻しと変更管理の設計を説明できる。</p>
+<p><strong>資料と前提</strong>：Windows Server・Linuxの一般的な更新原理に基づく。特定OS版、KB番号、製品版別の公式仕様は未照合。コマンドは未実行で、構成・時刻・出力・イベント・障害事例は説明用の架空例。更新コマンドは実際の変更を伴うため本番では承認・事前検証が必要。</p>
+<p><strong>重要度</strong>：A必須＝更新と再起動の違い、事前確認、Windows/Linuxの更新確認、適用後検証、障害切り分け、切戻し。B理解補助＝CBS・パッケージ管理・イベントログ・冗長構成。C発展＝段階展開と製品連携。</p>
+<h2>1. 導入：更新成功なのに障害が起こる理由</h2>
+<p>Windows更新の画面に「成功」と出た翌朝、Web画面は502エラー。Linuxでは新カーネルをインストールしたのに、古いカーネルが動いている。なぜか。更新は単なるファイル配置ではなく、実行中のコードの切替、依存サービスの再起動、業務機能の確認まで含む変更だからである。今回の到達点は、OS更新の内部原理と正常時系列を理解し、障害時に証拠から原因を絞り、安全に復旧する判断ができること。</p>
+<h2>2. 更新の対象と目的</h2>
+<p>パッチとは不具合や脆弱性を修正する更新。OSカーネル、ライブラリ、サービス、ドライバー、ミドルウェア、業務アプリなど対象は異なる。OSを更新してもOracle DatabaseやJP1などの製品パッチが自動的に完了するとは限らない。対象をOS・ミドルウェア・アプリ・ファームウェアに分類し、適用主体と検証手順を分ける。セキュリティ修正と機能追加では、緊急性と互換性リスクも異なる。</p>
+<h2>3. 内部原理：ディスク上のファイルと稼働中のプロセス</h2>
+<p>プログラムはディスク上の実行ファイルやライブラリからコードを読み込み、メモリ上で動作する。ディスク上のファイルが更新されても、実行中のプロセスが自動的に新しいコードへ切り替わるとは限らない。サービス再起動が必要な場合がある。カーネルは通常OS起動時に読み込まれるため、新カーネルをインストールしても再起動までは旧カーネルが動くことがある。ライブパッチなどの例外は適用範囲に制限がある。更新ファイルの配置、再起動、業務正常化は別々に確認する。</p>
+<h2>4. 全体図と正常処理の順序</h2>
+<figure><img src="../assets/lesson032/patch-change-flow.svg" alt="OS更新と変更管理の時系列"><figcaption>OS更新と変更管理の時系列</figcaption></figure>
+<p>①更新情報と対象を特定、②影響評価・承認、③バックアップ・切戻し・事前疎通確認、④更新の取得と適用、⑤必要な再起動、⑥OS・サービス・業務の順に検証、⑦監視復帰と記録。⑤を飛ばすと更新済みファイルと稼働コードが一致しない場合がある。⑥を省くと、OSが起動しただけで業務復旧と誤認する。</p>
+<h2>5. 更新前の重要度判断</h2>
+<p>更新優先度は脆弱性の深刻度だけでなく、悪用の可能性、外部公開、対象資産の重要度、業務停止の影響、サポート期限を組み合わせて決める。インターネット公開サーバの緊急修正は迅速な対応が必要。一方、互換性未検証の変更を決算処理直前に実施すると別の業務リスクがある。延期時には通信制限などの暫定緩和策、期限、責任者、再評価日を残す。</p>
+<h2>6. 依存関係と停止影響</h2>
+<p>Web/AP/DBの三層構成では、DBサーバを再起動するとAPの接続が切れ、Webで500エラーやタイムアウトが発生する場合がある。JP1の夜間ジョブと重なると処理失敗や二重実行の危険がある。対象サーバだけでなく、接続元、ロードバランサー、ジョブ、監視、利用者、冗長構成を確認する。再起動可能であることと、その時間帯に業務を止めてよいことは別。</p>
+<h2>7. 変更票と切戻し条件</h2>
+<p>変更票には対象、現行版、適用後版、理由、作業時刻、担当者、承認者、影響、手順、確認項目、中止条件、切戻し方法、連絡先を記録する。「失敗したら戻す」だけでは不十分。何をもって失敗と判断し、何時までに復旧する必要があり、誰が中止を決めるのかを事前に定める。更新前バックアップの取得結果だけでなく、復元可能性も確認する。</p>
+<h2>8. Windows更新の内部処理</h2>
+<p>Windows Updateなどの更新基盤が適用可能な更新を検出・取得し、OSの更新コンポーネントが適用する。企業では組織のポリシーに応じてWSUSやクラウド管理の配信経路を利用する場合がある。Windowsのコンポーネント更新にはCBS（Component-Based Servicing）が関わる。稼働中に置換できないファイルは再起動時の処理が必要な場合がある。「ダウンロード済み」「インストール済み」「再起動待ち」は異なる状態。更新番号と配信経路、再起動要求を確認する。</p>
+<h2>9. Windows正常時系列の実演</h2>
+<p>架空の変更。20:00にサービス・容量・バックアップ確認。20:10に対象更新を検出。20:20に適用開始。20:40に再起動待ちを確認。20:45に業務停止を確認して再起動。20:55にOS起動。21:00にサービスと通信を確認。21:05にログイン・検索・データ更新・バッチ連携を確認。21:15に監視復帰。ログオン画面が表示されてもAPやDBの正常稼働は分からないため、段階ごとに記録する。</p>
+<h2>10. Windows PowerShellの読み取り例</h2>
+<p>次は未実行の読み取り例。Get-HotFixはインストール済み更新の一部を確認するもので、すべての更新を網羅するとは限らない。</p>
+<pre><code class="language-powershell">Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 5
+Get-CimInstance Win32_OperatingSystem | Select-Object LastBootUpTime
+Get-Service -Name W3SVC</code></pre>
+<pre><code class="language-text">Source    Description      HotFixID   InstalledOn
+FILESRV01 Security Update  KB50XXXXX  2026/12/06
+LastBootUpTime : 2026/12/06 20:55:12
+Status   Name  DisplayName
+Running  W3SVC World Wide Web Publishing Service</code></pre>
+<p>架空出力。KB50XXXXXは架空番号。LastBootUpTimeは再起動した手掛かり、Runningはサービス稼働状態だが、どちらも更新後の業務正常化を保証しない。</p>
+<h2>11. Windowsイベントログの読み方</h2>
+<p>Windows Update Client関連イベントはSystemログなどで確認できる場合がある。Provider Microsoft-Windows-WindowsUpdateClientのイベントID 19はインストール成功、20は失敗に関係することがあるが、OS版・Provider・メッセージを組み合わせて確認する。</p>
+<pre><code class="language-text">Log Name: System
+Source: Microsoft-Windows-WindowsUpdateClient
+Event ID: 20
+TimeCreated: 2026-12-06 20:41:02
+Level: Error
+Message: Installation Failure: Windows failed to install the following update...</code></pre>
+<p>実際の形式を参考にした架空ログ。ここから言えるのは更新の失敗が記録されたことだけ。原因がディスク不足、破損、依存関係、ネットワークのどれかは未確定。対象更新、エラーコード、前後のイベントを照合する。</p>
+<h2>12. Windowsのログ検索と修復判断</h2>
+<pre><code class="language-powershell">Get-WinEvent -FilterHashtable @{
+ LogName='System'
+ ProviderName='Microsoft-Windows-WindowsUpdateClient'
+ StartTime=(Get-Date).AddDays(-2)
+} | Select-Object TimeCreated,Id,LevelDisplayName,Message</code></pre>
+<p>未実行例。Windowsの更新障害では、環境に応じてWindowsUpdate.log、CBS.log、DISM.logなどを調べる。CBSはコンポーネント更新、DISMはイメージ操作に関係する。CBS.logにエラーがあるからといって、直ちに修復コマンドを実行するのは危険。時刻、対象コンポーネント、影響、保守手順を確認してから対処する。</p>
+<h2>13. Linuxのパッケージ管理の原理</h2>
+<p>LinuxではDebian/Ubuntu系のapt、RHEL系のdnfなどのパッケージ管理ツールを使う。リポジトリのメタデータを参照して対象版・依存関係を計算し、必要なパッケージを取得・適用する。カーネル、ライブラリ、サービスは別のパッケージとして更新される場合がある。aptとdnfではコマンドが異なるため、OSの種類を確認する。更新対象と依存関係を事前に確認し、想定外の削除・置換がないかを点検する。</p>
+<h2>14. Linux正常時系列とコマンド</h2>
+<p>Ubuntu系の架空手順。①apt updateでパッケージ情報を更新、②apt list --upgradableで候補を確認、③承認後にapt upgrade、④更新履歴を確認、⑤必要な再起動、⑥uname -rで稼働カーネル確認、⑦systemctlとアプリ疎通で検証。</p>
+<pre><code class="language-bash">sudo apt update
+apt list --upgradable
+sudo apt upgrade
+uname -r
+systemctl --failed</code></pre>
+<p>すべて未実行。apt upgradeは実際にシステムを変更するため、本番では事前承認とバックアップが必要。uname -rは現在稼働中のカーネル版であり、ディスク上の最新版ではない。</p>
+<h2>15. Linux出力：更新済みなのに古いカーネル</h2>
+<pre><code class="language-text">$ dpkg -l 'linux-image*' | grep '^ii'
+ii  linux-image-6.8.0-40-generic  ...
+ii  linux-image-6.8.0-45-generic  ...
+$ uname -r
+6.8.0-40-generic
+$ systemctl --failed
+0 loaded units listed.</code></pre>
+<p>架空出力。新しい6.8.0-45のパッケージは存在するが、稼働カーネルは6.8.0-40。更新適用と再起動を区別できる。systemctl --failedが0件でも、業務機能が正常とは限らない。ブートローダーの設定次第では再起動しても古いカーネルを選ぶことがあるため、再起動後にもuname -rを確認する。</p>
+<h2>16. Linux更新履歴とjournal</h2>
+<p>Ubuntu系では/var/log/apt/history.log、RHEL系ではdnf historyなどでパッケージ更新履歴を確認できる。systemd-journaldのjournalでは更新後のサービス起動失敗やカーネルメッセージを調べる。</p>
+<pre><code class="language-bash">sudo tail -n 40 /var/log/apt/history.log
+journalctl -b -p warning --no-pager
+journalctl -u nginx -b --no-pager</code></pre>
+<p>未実行例。-bは現在の起動回のログを絞る指定。更新履歴とサービス障害ログは別々に調べ、時刻で関連付ける。ログがないことを成功の証拠にはしない。</p>
+<h2>17. Linux障害ログ：サービスが起動しない</h2>
+<pre><code class="language-text">Dec 06 21:07:11 web01 systemd[1]: Starting nginx.service...
+Dec 06 21:07:11 web01 nginx[1832]: nginx: [emerg] unknown directive "old_module_setting" in /etc/nginx/nginx.conf:42
+Dec 06 21:07:11 web01 systemd[1]: nginx.service: Control process exited, code=exited, status=1/FAILURE
+Dec 06 21:07:11 web01 systemd[1]: Failed to start nginx.service.</code></pre>
+<p>架空ログ。42行目のディレクティブをnginxが認識できず、起動に失敗したと読める。更新による互換性変化か、別の設定変更かは未確定。nginx -tで設定検証し、パッケージ版・設定差分を確認する。原因確認前にサービス再起動を繰り返しても解決しない。</p>
+<h2>18. 障害演習①：更新後にWebで502</h2>
+<p>架空のWeb/AP/DB構成。21:00にAPサーバを更新し21:10に再起動、21:15からWeb画面が502。WebサービスはRunning、APサービスはStopped、APログにDB connection timeout。DBサービスはRunningだがAPからDBのTCP接続試験は失敗。ここでDBサービスがRunningだからDB通信も正常、と結論してはいけない。候補はFW・経路、DB待受、接続先IPの誤り、更新時の設定変更など。APの接続先IP・ポート、DB側待受、FWログ、変更差分を比較する。</p>
+<h2>19. 障害演習②：追加観測・対策・復旧検証</h2>
+<p>追加観測で、更新前はAPからDBのTCP 1521へ接続でき、更新後はFWの新しいルールで拒否されていたと分かったとする。FWログにAP送信元IPからDB宛先IP:1521への拒否、DB側待受は正常。原因候補は更新作業に伴うFWルール変更へ絞られる。変更票と実設定を比較し、承認された通信要件に沿って最小限の修正または切戻しを実施。通信回復後、AP起動、Webログイン、検索、登録、JP1ジョブ連携、データ整合性まで確認する。これは仮想事例であり実測ではない。</p>
+<h2>20. 切戻しとバックアップの限界</h2>
+<p>切戻しは更新前の状態に戻すこと。しかしOSファイルだけ戻しても業務データの整合性が保証されるわけではない。仮想マシンのスナップショットを戻すと、更新後にDBで確定したトランザクションや外部システムとの連携状態と矛盾する危険がある。更新アンインストール、パッケージダウングレード、バックアップ復元の可否は対象によって異なる。戻す対象、戻せないデータ、停止範囲、整合性確認を事前に決める。</p>
+<h2>21. 冗長構成とローリング更新</h2>
+<p>単一サーバは再起動中にサービス停止する。LB配下のWebサーバ2台なら、一台を切り離し、更新・再起動・ヘルスチェック・復帰を済ませてからもう一台へ進むローリング更新を検討できる。ただしセッション保持、共通DB、共有ストレージ、クラスタのクォーラム、版の互換性を評価する。Webが冗長でもDBが単一なら、DB更新では業務停止が必要な場合がある。冗長化しているから無停止とは限らない。</p>
+<h2>22. 更新後検証の三層</h2>
+<p>①OS：更新履歴、起動時刻、稼働カーネル、容量、イベント。②サービス：Get-Serviceやsystemctl、待受ポート、依存先疎通、エラーログ。③業務：ログイン、検索、登録、帳票、ジョブ完了、データ件数。HTTP 200でもDB更新が失敗する場合があり、JP1のジョブ正常終了でも出力件数が不足する場合がある。技術的な起動と業務成功を分ける。監視停止を解除し、一定時間再発を観測する。</p>
+<h2>23. 変更中止と関係者への連絡</h2>
+<p>予定時間超過、更新の連続失敗、想定外の依存先障害、バックアップ取得失敗などは中止候補。事前に決めた判断時刻と業務再開期限を守る。担当者だけで変更を拡大せず、変更責任者、アプリ担当、DB担当、ネットワーク担当へ共有する。連絡には時刻、対象、成功した作業、失敗した確認、業務影響、次の調査、復旧見込みを含める。</p>
+<h2>24. Oracle・JP1・Citrixへの応用</h2>
+<p>Oracle DatabaseではOSパッチとは別にDB製品の更新、インスタンス・リスナーの状態、バックアップ、DB整合性を考える。JP1では更新時間帯のジョブ停止・再開、実行主体、再実行時の二重処理を確認する。CitrixではVDAや関連サービスだけでなくユーザーセッション、ログオン、公開アプリの動作まで検証する。各製品の具体的手順は製品版別の公式資料と現場手順書に従う。</p>
+<h2>25. 設計比較：緊急・定期・段階展開</h2>
+<p>緊急更新は重大脆弱性への対応が速い一方、検証時間が短くなりやすい。定期更新は停止を計画しやすいが、脆弱性が残る期間が長くなる。段階展開は検証環境、低影響サーバ、重要サーバの順に適用して問題を早期検知できるが、完了まで時間がかかる。現実的には緊急度に応じて使い分け、互換性試験と切戻しを組み合わせる。更新率だけでなく再起動待ち台数、正常稼働台数、期限超過、業務障害を管理する。</p>
+<h2>26. Windowsの更新失敗を段階別に切り分ける</h2>
+<p>Windows更新の失敗には、<strong>検出できない</strong>、<strong>ダウンロードできない</strong>、<strong>インストールできない</strong>、<strong>再起動後に構成できない</strong>、<strong>更新は成功したが業務が動かない</strong>という異なる段階がある。これらを一括して「Windows Update障害」と呼ぶと、調査対象が広がりすぎる。</p>
+<p>例えば検出できないなら更新ポリシー、配信経路、対象OSの適用条件を調べる。ダウンロード失敗なら通信経路、プロキシ、配信先、空き容量を確認する。インストール失敗なら更新コンポーネント、エラーコード、CBSの関連記録、依存する更新を確認する。再起動後の構成失敗なら起動時のイベントや保留中の処理を調べる。更新成功後の業務障害ならサービス、アプリ設定、依存先通信へ調査を切り替える。</p>
+<pre><code class="language-text">架空の観測
+20:15 Windows Update: Download completed
+20:40 WindowsUpdateClient Event ID 20: Installation Failure
+20:42 Get-Service W3SVC: Running
+20:43 HTTP GET /health: 200
+20:44 HTTP POST /orders: 500</code></pre>
+<p>ここでHTTP 200だけを根拠に業務成功とはしない。/ordersの500はアプリケーション処理での失敗を示す手掛かりで、更新の失敗イベントとの因果関係はまだ未確定。20:44のアプリログ、DB接続、更新前後の設定差分を確認する。</p>
+<h2>27. Linuxの更新トラブルを段階別に切り分ける</h2>
+<p>apt updateはパッケージ一覧を取得する処理であり、パッケージそのものを更新するapt upgradeとは役割が違う。リポジトリへ接続できない、依存関係が解決できない、パッケージの設定処理が失敗する、再起動後にサービスが起動しない、という段階ごとに証拠を集める。</p>
+<pre><code class="language-text">架空のapt出力
+Err:1 https://mirror.example.test/ubuntu stable InRelease
+  Temporary failure resolving 'mirror.example.test'
+W: Failed to fetch ... Temporary failure resolving ...</code></pre>
+<p>この例ではまずDNSの名前解決を確認する。aptのパッケージ破損を最初に疑うより、Resolve-DnsName相当の名前解決確認やネットワーク経路を調べるのが合理的。逆に「unmet dependencies」と表示されたなら、リポジトリ構成、パッケージ版、保留パッケージを確認する。エラー文面に合う層から調べる。</p>
+<h2>28. 再起動前後の状態を比較する実務表</h2>
+<table><thead><tr><th>確認対象</th><th>再起動前</th><th>再起動後</th><th>判定</th></tr></thead><tbody><tr><td>Windows最終起動時刻</td><td>更新前の時刻</td><td>更新後の時刻</td><td>再起動したかの手掛かり</td></tr><tr><td>Linux稼働カーネル</td><td>旧版の場合あり</td><td>対象新版か</td><td>uname -rで確認</td></tr><tr><td>サービス状態</td><td>Running</td><td>Running/Failed</td><td>状態だけで業務成功としない</td></tr><tr><td>TCP待受</td><td>予定ポートで待受</td><td>同じポートで待受</td><td>外部からの疎通も確認</td></tr><tr><td>Web業務</td><td>ログイン・登録成功</td><td>同操作が成功</td><td>業務レベルの復旧確認</td></tr><tr><td>バッチ結果</td><td>前回の件数・時刻</td><td>更新後の件数・時刻</td><td>未実行・二重処理を防ぐ</td></tr></tbody></table>
+<p>「前と同じであること」を確認するため、事前の正常値を残しておく。変更前の状態が分からないと、更新後の異常か元からの問題か区別しづらい。</p>
+<h2>29. 実行主体と再起動順序の設計</h2>
+<p>再起動順序は一律ではない。Web/AP/DB構成で、起動時にAPがDBへ接続する設計なら、<strong>DBの利用可能性を確認してからAPを起動し、その後Webを公開する</strong>手順が合理的な場合がある。一方、サービスが自動再接続する設計なら起動順序への依存は小さい。製品の仕様と実機で確認する。</p>
+<p>JP1のジョブはOSが起動しただけでは再開してよいとは限らない。DBの接続、対象ファイルの存在、前回ジョブの完了状態、二重実行防止を確認する。CitrixではVDAのサービスRunningだけでなく、利用者がログオンし公開アプリを操作できるか確認する。運用手順は<strong>技術的な再起動順序と業務再開順序</strong>を分けて記述する。</p>
+<h2>30. 設計演習：更新窓が60分しかない場合</h2>
+<p>架空条件：業務停止可能時間60分、Windows APサーバ2台は冗長、DBは単一、更新には再起動が必要、切戻しに最大20分かかる。更新を開始してから50分経過し、APの片系で業務ログインが失敗している。</p>
+<p>ここで残り10分で強行すると、切戻しに必要な20分を確保できない。事前の変更票で定めた<strong>中止判定時刻</strong>を守り、変更責任者へ報告して切戻し判断を行うべきである。逆に、片系でログイン成功・監視正常・残り時間十分なら、次の系へ進める余地がある。</p>
+<p>作業者が更新を「終える」ことより、<strong>業務再開期限までに正常状態へ戻せること</strong>を優先する。中止基準、復旧時間、確認時間を含めて計画するのが設計判断である。</p>
+<h2>31. まとめ：更新は変更管理の一工程</h2>
+<p>更新対象を把握し、依存関係と業務影響を評価して承認を得る。更新後は必要な再起動を行い、実際に稼働するコードとサービスを確認し、最後に業務機能とデータ整合性を検証する。障害が起きたら更新を原因と決めつけず、時刻、設定差分、ログ、通信、サービス状態を照合する。切戻しには業務データの整合性まで含む計画が必要。次講は第33講「実務演習：Linux・Windowsの性能障害を切り分ける」。</p></article><nav><a href="031.html">前講：第31講</a> ｜ <a href="../index.html">講義一覧</a> ｜ 次講：第33講（未公開）</nav></main></body></html>
