@@ -1,0 +1,143 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第34講｜ネットワークの全体像とOSI・TCP/IPモデル</title><link rel="stylesheet" href="../style.css"><style>main{max-width:900px;margin:auto;padding:24px;line-height:1.9}article p{margin:0 0 1.15em}article h2{margin:2em 0 .85em}article ol,article ul{padding-left:1.5em;margin:1em 0 1.3em}article li{margin:.45em 0}pre{overflow:auto;padding:16px;background:#f3f4f6}p{overflow-wrap:anywhere}img{max-width:100%;height:auto}table{width:100%;border-collapse:collapse;display:block;overflow-x:auto}td,th{border:1px solid #aab4c0;padding:8px;text-align:left}figure{margin:20px 0}figcaption{font-size:.85rem;color:#526071}</style></head><body><header><nav><a href="../index.html">講義一覧</a> ｜ <a href="../progress.html">進捗</a></nav></header><main><nav><a href="033.html">前講：第33講</a> ｜ 第34講 / 全224講 ｜ 次講：第35講（未公開）</nav><article><h1>第34講 ネットワークの全体像とOSI・TCP/IPモデル</h1>
+<p><strong>第4編 ネットワーク｜全224講中第34講</strong></p>
+<p><strong>到達目標</strong>：OSI7層とTCP/IP4層を対応付け、DNS・MAC・IP・TCP/UDP・TLS・HTTPの正常処理を順に説明し、Linux/Windowsの出力から障害箇所を絞り、安全な対処を選べる。</p>
+<p><strong>資料と前提</strong>：一般的なネットワーク原理を扱う。RFC・製品版別一次資料は今回未照合。IP・ホスト名・時刻・ログは架空例。コマンド未実行。IPv4は文書用予約範囲を使用。</p>
+<p><strong>重要度</strong>：A必須＝層の役割、MAC/IP/ポート、カプセル化、正常時系列、障害切り分け。B理解補助＝ARP、ルーティング、TLS、各OSコマンド。C発展＝冗長化、製品連携、HTTP/3。</p>
+<h2>1. なぜネットワークを層で考えるか</h2>
+<p>利用者が「Webが開かない」と言っても、DNS、IP経路、TCP、TLS、HTTP、AP、DBのどこが悪いか分からない。ネットワークは機器が共通の通信規則（プロトコル）で情報を交換する仕組み。OSIとTCP/IPは機能を層で整理するモデルであり、障害箇所を絞るための地図である。</p>
+<h2>2. Web/AP/DBの通信と登場人物</h2>
+<p>架空のPC（192.0.2.10）がshop.example.testに接続する。DNSは名前から宛先IP（198.51.100.20）を得る仕組み。IPはネットワーク上の宛先、ポートは同一IP上のサービス窓口、MACは主に同一リンクのフレーム配送に使う識別子。Web/LBはAPへ要求を渡し、APはDBへSQLを送り結果を返す。DNSサーバがHTTP通信を中継するわけではない。</p>
+<h2>3. 構成図：機器と通信の層</h2>
+<figure><img src="../assets/lesson034/network-layers-flow.svg" alt="ネットワーク構成とOSI・TCP/IP層の対応"><figcaption>ネットワーク構成とOSI・TCP/IP層の対応</figcaption></figure>
+<p>PC→L2スイッチ→ルータ→Web/LB→AP→DBの流れを示す。DNSは名前解決時の問い合わせ先であり、WebへのHTTP要求の経由地ではない。各区間ではL2フレームの宛先が変わり得る。</p>
+<h2>4. OSIの7層</h2>
+<p>OSI（Open Systems Interconnection）参照モデルは通信の役割を7層に分ける。第1層物理はケーブル・電波・光、第2層データリンクはEthernet・MAC、第3層ネットワークはIP・経路、第4層トランスポートはTCP・UDP、第5層セッションは会話管理の概念、第6層プレゼンテーションはデータ表現・暗号化の概念、第7層アプリケーションはHTTP・DNSなど。第5・6層が必ず独立したソフトウェアや機器になるわけではない。TLSを第6層だけに固定して考えない。</p>
+<h2>5. OSI7層の比較表</h2>
+<table><thead><tr><th>層</th><th>役割</th><th>主な確認対象</th></tr></thead><tbody><tr><td>7 アプリケーション</td><td>HTTP・DNSなど</td><td>HTTPステータス・DNS応答</td></tr><tr><td>6 プレゼンテーション</td><td>表現・暗号化の概念</td><td>文字コード・暗号化</td></tr><tr><td>5 セッション</td><td>会話管理の概念</td><td>セッション状態</td></tr><tr><td>4 トランスポート</td><td>端点・ポート・再送</td><td>TCP/UDP・接続</td></tr><tr><td>3 ネットワーク</td><td>IPと経路</td><td>IP・ルータ・経路表</td></tr><tr><td>2 データリンク</td><td>同一リンクでの配送</td><td>MAC・Ethernet・スイッチ</td></tr><tr><td>1 物理</td><td>信号の伝送</td><td>ケーブル・リンク状態</td></tr></tbody></table>
+<p>OSIは概念上の区分。実装や装置は複数層をまたぐ。</p>
+<h2>6. TCP/IP4層との対応</h2>
+<p>TCP/IPモデルを4層で表すと、アプリケーション層＝OSIの5〜7層に概念上対応、トランスポート層＝第4層、インターネット層＝第3層、リンク層＝第1〜2層となる。物理層を独立させた5層の説明もある。層数の違いは実際の通信の違いではなく、分類の粒度の違い。</p>
+<h2>7. プロトコルとカプセル化</h2>
+<p>HTTPは要求・応答、TCPは順序や再送、IPは宛先・経路、Ethernetはリンク上のフレーム形式を定める。HTTP要求をTCPのデータ部分に入れ、TCPセグメントをIPパケットに入れ、IPパケットをEthernetフレームに入れるのがカプセル化。受信側は逆に必要なヘッダを処理する。TLSなどが途中に加わることもある。</p>
+<h2>8. HTTPSの入れ子と例外</h2>
+<pre><code class="language-text">架空のTCP上HTTPS
+Ethernet: 宛先MAC＝次ホップ
+  IP: 192.0.2.10 → 198.51.100.20
+    TCP: 53124 → 443
+      TLSで保護されたHTTP要求 GET /orders</code></pre>
+<p>443は一般的なHTTPSポート。HTTP/1.1やHTTP/2の典型的な構成を示した。HTTP/3はQUICを利用し、QUICはUDP上で動作するため、HTTPSが必ずTCPとは限らない。</p>
+<h2>9. MAC・IP・ポートの違い</h2>
+<p>MACは同一リンク上のフレーム配送、IPはネットワーク間の宛先、ポートはサービス窓口。PCから別サブネットのWebへ送る場合、宛先IPはWebのIPだが、最初のEthernetフレームの宛先MACは通常ゲートウェイのMAC。ルータが次のリンクへ転送するとL2ヘッダは作り直される。通常のルーティングでは宛先IPは維持されるが、NATではIP・ポートが書き換わる場合がある。</p>
+<h2>10. サブネット・ルーティング・ARP</h2>
+<p>192.0.2.10/24の/24はネットワーク部分が24ビットという意味。別サブネットの198.51.100.20へ送る際、OSは経路表から次ホップを選ぶ。IPv4のARP（Address Resolution Protocol）は同一リンク上のIPv4に対応するMACを知る仕組み。別ネットワーク宛てでは通常ゲートウェイのMACを調べる。IPv6はARPでなくNeighbor Discoveryを使う。ARP成功はルータの先への到達性を保証しない。</p>
+<h2>11. L2スイッチとルータ</h2>
+<p>L2スイッチは送信元MACを学習し、宛先MACに応じて同一VLAN内のポートへフレームを転送する。未知の宛先はフラッディングすることがある。VLANはL2ネットワークの論理分割。ルータやL3スイッチはIP宛先と経路表に基づき次ホップを選び、リンクを越える際にL2情報を付け替える。L2とL3の役割は違うが、一台の装置が両機能を持つ場合もある。</p>
+<h2>12. TCPの信頼性と接続確立</h2>
+<p>TCPは接続指向で、シーケンス番号、ACK（受信確認）、再送、フロー制御、輻輳制御を持つ。一般的な接続確立は①クライアントSYN、②サーバSYN+ACK、③クライアントACKの3ウェイハンドシェイク。SYNだけで応答がない場合はFW・経路・サーバ到達性などを調べる。TCP ACKは注文登録などの業務成功を保証しない。</p>
+<h2>13. TCPの架空パケットログ</h2>
+<pre><code class="language-text">架空のパケット時系列
+09:00:00.001 PC:53124 → WEB:443 SYN
+09:00:00.012 WEB:443 → PC:53124 SYN, ACK
+09:00:00.013 PC:53124 → WEB:443 ACK
+09:00:00.020 PC → WEB TLS handshake starts</code></pre>
+<p>SYN+ACKが戻ればTCP接続の初期段階が進んだ手掛かり。RSTが返る場合は拒否・ポート未待受などを疑うが、送信元やFWの挙動を確認する。TLSやHTTPはTCPの後に別途確認する。</p>
+<h2>14. UDP・ポート番号・サービス</h2>
+<p>UDP（User Datagram Protocol）はTCPのような接続確立・順序保証・再送を自身では提供しない。DNS問い合わせやQUICなどに使われるがDNSはTCPも使う。代表的なポートはHTTP 80/TCP、HTTPS 443/TCP、SSH 22/TCP、DNS 53/UDP・TCP、Oracleリスナー1521/TCP（設定変更可能）。送信元IP・ポート、宛先IP・ポート、プロトコルの組み合わせで通信を区別する。ポートが開いてもアプリの正常性は保証されない。</p>
+<h2>15. DNSとhostsの役割</h2>
+<p>DNS（Domain Name System）は名前に対応するIPなどを問い合わせる仕組み。hostsは端末のローカルな名前・IP対応表。名前解決の優先順はOS・設定・アプリで変わる。Linuxではgetent hostsでOSの名前解決経路を、nslookupでDNS問い合わせを調べることができる。結果が異なるならhosts、キャッシュ、DNS問い合わせ先を確認する。DNS成功とTCP成功は別。</p>
+<h2>16. 正常処理を時系列で追う</h2>
+<p>①PCが名前解決で宛先IPを得る。②経路表で次ホップを決める。③必要ならARPで次ホップMACを得る。④Ethernetフレームで送信し、スイッチ・ルータが転送する。⑤TCP上HTTPSなら443へ3ウェイハンドシェイク。⑥TLSで証明書を検証し暗号化通信を確立。⑦HTTP要求を送信。⑧Web/AP/DBが処理して応答を返す。DNS失敗なら通常はTCP前、TLS証明書エラーならHTTP要求前で止まる。</p>
+<h2>17. LinuxのIP・経路・DNS確認</h2>
+<p>確認目的はIP設定と次ホップが想定どおりか、名前が解決できるかを分けること。</p>
+<pre><code class="language-bash">ip -br address
+ip route get 198.51.100.20
+getent hosts shop.example.test</code></pre>
+<pre><code class="language-text">架空出力
+ens192 UP 192.0.2.10/24
+198.51.100.20 via 192.0.2.1 dev ens192 src 192.0.2.10
+198.51.100.20 shop.example.test</code></pre>
+<p>宛先へは192.0.2.1経由と読める。インターフェースUPと名前解決成功はWeb到達性を保証しない。想定と異なれば経路表、VPN、DNS、hostsを照合する。</p>
+<h2>18. LinuxのTCP・TLS・HTTP確認</h2>
+<p>curlはHTTPなどを実際に送るクライアントであり、HTTPプロトコルそのものではない。</p>
+<pre><code class="language-bash">curl -v --connect-timeout 3 --max-time 10 https://shop.example.test/orders
+ss -tan | head</code></pre>
+<pre><code class="language-text">架空のcurl出力抜粋
+* Host shop.example.test:443 was resolved.
+* Trying 198.51.100.20:443...
+* Connected to shop.example.test (198.51.100.20) port 443
+* SSL connection using TLSv1.3
+&lt; HTTP/1.1 503 Service Unavailable</code></pre>
+<p>DNS・TCP・TLSは進んだがHTTPで503。Web/AP/LBやバックエンドのログを調べる。503をDNS障害と判定しない。</p>
+<h2>19. Windowsの段階的確認</h2>
+<pre><code class="language-powershell">Get-NetIPConfiguration
+Get-NetRoute -AddressFamily IPv4
+Resolve-DnsName shop.example.test
+Test-NetConnection shop.example.test -Port 443</code></pre>
+<pre><code class="language-text">架空出力
+Name : shop.example.test
+IPAddress : 198.51.100.20
+RemotePort : 443
+TcpTestSucceeded : True</code></pre>
+<p>TrueはTCP接続試験の成功を示すがTLS証明書やHTTP応答、注文成功までは保証しない。HTTPはInvoke-WebRequestなどで別途確認する。実行前に対象・権限・運用手順を確認する。</p>
+<h2>20. pingとtracerouteの限界</h2>
+<p>pingは通常ICMP Echoを使う。traceroute（Linux）やtracert（Windows）は経路上の応答から経路を推測する。ICMPがFWで制限されるとpingが失敗してもTCP 443は成功し得る。tracerouteの途中の*も必ずしも通信遮断を意味しない。実際の業務要件に対応するTCP・TLS・HTTPを確認する。</p>
+<h2>21. 障害演習①：初期症状と複数仮説</h2>
+<p>架空事例。09:10から一部のWindows端末だけ社内Webに接続できない。他端末は正常。Resolve-DnsNameは198.51.100.20、Test-NetConnectionのTCP 443はFalse。障害端末のIPは192.0.2.10/24、デフォルトゲートウェイは192.0.2.254。正常端末は192.0.2.1。候補は誤ゲートウェイ、FW拒否、経路不備、接続先障害。DNS失敗の可能性は低いが、IP解決結果が正しいか構成表と照合する。</p>
+<h2>22. 障害演習②：追加ログで原因を絞る</h2>
+<p>架空の追加観測。障害端末のroute printに宛先への個別経路はなく、デフォルト経路は192.0.2.254。ARPで.254のMACは分かるが、その機器にWeb宛て経路がない。正常端末は.1経由で443成功。前夜の設定配布履歴に一部端末へ.254を配布した記録がある。これで誤ゲートウェイ設定が有力。ARP成功とその先のIP到達性は別であり、Web再起動やDNS変更は第一選択ではない。</p>
+<h2>23. 障害演習③：承認・復旧・再発防止</h2>
+<p>端末管理担当・変更責任者に確認して正規ゲートウェイへ修正。変更前設定と切戻し手順を保存する。復旧後はTCP 443だけでなくTLS証明書、HTTP応答、ログイン、注文検索を確認。設定配布対象全体を調査し、段階展開、設定差分レビュー、監視を再発防止にする。TCP接続成功と業務成功は別。</p>
+<h2>24. 障害演習④：TCP成功でもTLS失敗</h2>
+<p>別の架空事例。DNSは正しく、TCP 443はTrueだが、ブラウザに証明書のホスト名不一致が出る。証明書のSAN（Subject Alternative Name：有効な名前の一覧）、期限、チェーン、LBのTLS終端、SNI（接続時に要求するサーバ名）を確認する。証明書検証を無効化して本番復旧扱いにしない。</p>
+<h2>25. 障害切り分け表</h2>
+<table><thead><tr><th>観測</th><th>主な調査対象</th><th>次の確認</th></tr></thead><tbody><tr><td>名前解決失敗</td><td>DNS・hosts</td><td>問い合わせ先・キャッシュ</td></tr><tr><td>DNS成功・TCP失敗</td><td>経路・FW・待受</td><td>経路表・FWログ・サービス</td></tr><tr><td>TCP成功・TLS失敗</td><td>証明書・TLS</td><td>SAN・期限・SNI</td></tr><tr><td>TLS成功・HTTP 503</td><td>Web/AP/LB</td><td>アクセスログ・依存先</td></tr><tr><td>HTTP 200・業務失敗</td><td>AP/DB</td><td>アプリログ・SQL・業務確認</td></tr><tr><td>ping失敗・TCP成功</td><td>ICMP制御</td><td>TCP/HTTPで要件確認</td></tr></tbody></table>
+<p>この表は原因確定ではなく追加観測の優先順位を決めるもの。</p>
+<h2>26. 設計判断：L2分離・L3経路・FW</h2>
+<p>すべてを同一L2に置くと管理は単純だが、障害・ブロードキャスト・セキュリティ影響範囲が広がる。VLAN・サブネットでWeb/AP/DBを分離し、経路とFWで必要通信だけ許可する設計は有力。ただし管理点が増え、設定誤りが障害原因になる。通信要件表、冗長経路、変更管理、切戻しを設計に含める。</p>
+<h2>27. 設計判断：TCP/UDPと冗長化</h2>
+<p>TCPは順序・再送を提供する一方、混雑時に待ちが生じる。UDP自身は順序・再送を保証せず、必要ならQUICなどの上位で実装する。DNS冗長化、LB、FW冗長化、複数経路は可用性向上の候補だが、バックエンドDB障害を自動で解消するわけではない。ネットワーク疎通監視と業務監視を併用する。</p>
+<h2>28. Oracle・JP1・Citrixの通信</h2>
+<p>Oracleリスナーの1521/TCPは典型例であり設定変更可能。TCP接続成功とDBログイン・SQL成功は別。JP1ジョブ失敗時は接続先DNS・FW・相手サービスも調べる。Citrixのログオン遅延ではクライアント・ゲートウェイ・VDA・認証・プロファイルを分ける。製品版や構成により使用ポートは異なるため現場の通信要件表と版別資料で確認する。</p>
+<h2>29. 障害報告と総まとめ</h2>
+<p>報告例：09:10から端末20台でWeb不可。DNSは正しいIP、TCP 443失敗。障害端末のGWは.254、正常端末は.1。経路・ARP・変更履歴から誤配布を有力視。承認後に修正しTCP/TLS/HTTP/注文検索を検証。配布対象全体を点検する。OSI7層とTCP/IP4層は通信を整理する地図。DNS→経路→TCP/UDP→TLS→HTTP→業務の順で事実を積み重ねる。次は第35講「Ethernet・MACアドレス・スイッチング」。</p>
+<h2>30. なぜIPが分かっても通信できないのか：ゲートウェイの内部処理</h2>
+<p>PCの経路表は、宛先198.51.100.20が直接接続の192.0.2.0/24に含まれないことを判断し、次ホップ192.0.2.1を選ぶ。PCはARPで192.0.2.1のMACを調べ、IPヘッダの宛先198.51.100.20を維持したまま、Ethernetフレームの宛先MACをゲートウェイのMACにする。ゲートウェイはフレームを受け取り、IPの宛先を見て経路表を検索し、次のリンクへ送る。IPv4では通常TTLを1減らす。次のリンクで使うMACは再度選ばれる。これが「IPは最終目的地、MACは現在の区間の配送先」という違いである。</p>
+<p>正常時はルータに宛先への経路があり、FWが必要な通信を許可し、戻りの経路もある。異常時は、PCがゲートウェイのMACを取得できない、ゲートウェイに経路がない、FWが拒否する、戻り経路がないなどで止まる。ARP成功だけでは経路成功を証明しない。</p>
+<h2>31. ルーティングテーブルと最長一致</h2>
+<p>OSやルータは経路表の中から宛先に最も具体的に一致する経路を優先する。これを最長プレフィックス一致という。例えば198.51.100.0/24への経路と0.0.0.0/0のデフォルト経路があれば、宛先198.51.100.20には/24の経路が優先される。さらに複数候補がある場合はメトリックやルーティング方式などが関係する。</p>
+<pre><code class="language-text">架空の経路表
+Destination       Next hop
+198.51.100.0/24   192.0.2.254
+0.0.0.0/0         192.0.2.1</code></pre>
+<p>この場合、デフォルトゲートウェイが正しくても198.51.100.20へは192.0.2.254が選ばれる。だから「ゲートウェイの設定が正しい」という確認だけで終わらず、Linuxのip route getやWindowsのroute printで実際の選択経路を調べる。経路変更は広範囲に影響するため、影響と切戻しを確認する。</p>
+<h2>32. TCPの正常なデータ転送と再送の因果関係</h2>
+<p>接続確立後、クライアントはHTTP要求をTCPのデータとして送る。TCPは送ったデータに対応するシーケンス番号を管理し、受信側のACKを使って受信状況を把握する。ネットワーク上で一部が失われれば、タイムアウトや重複ACKなどの情報を基に再送が行われ得る。受信側が受け取れる量を広告するウィンドウはフロー制御、ネットワーク混雑に応じて送信量を調整するのは輻輳制御である。</p>
+<p>正常時に再送が少なく応答が速くても、アプリ処理が遅ければHTTP応答は遅い。逆にアプリが軽くてもTCP再送や経路の遅延で体感は悪化する。パケットキャプチャの再送表示だけで物理回線故障と決めず、発生箇所・時刻・サーバCPU・FW・経路変更を突き合わせる。</p>
+<h2>33. DNS解決の内部処理とキャッシュ</h2>
+<p>DNS名の問い合わせは、端末の名前解決機能がhostsやキャッシュ、設定済みDNSサーバなどを利用して処理する。DNSサーバは必要に応じてほかのDNSサーバへ問い合わせ、結果を返す。応答はTTL（Time To Live）に基づいて一定時間キャッシュされることがある。DNSのTTLはIPv4パケットのTTLとは別概念である。</p>
+<p>例えばWebの宛先IPを変更した直後、一部端末だけ旧IPを使うならDNSキャッシュやhosts、異なるDNSサーバを疑う。ただし接続失敗の原因が必ずDNSとは限らない。端末が実際に解決したIPと、TCP接続しようとしたIPを確認する。hostsの優先順位は環境差があるため、nslookupだけでOS全体の名前解決結果を断定しない。</p>
+<h2>34. FW・LB・NATで何が変わるか</h2>
+<p>FW（ファイアウォール）は送信元・宛先IP、ポート、プロトコル、接続状態などの条件で通信を制御する。ステートフルFWでは許可した接続の戻り通信を状態に基づいて扱うことがある。LB（ロードバランサ）は利用者が接続するVIPを持ち、複数の実サーバへ通信を分散する。NAT（Network Address Translation）はIPアドレスやポートを書き換える機能である。</p>
+<p>利用者がshop.example.testからVIP 198.51.100.20へ接続しても、実際のAPは10.10.20.11と10.10.20.12かもしれない。クライアント側のDNS解決、LBの待受、バックエンドのヘルスチェック、LB→APのFW、AP→DBの経路を別々に確認する。VIPへのTCP成功は実サーバの業務処理成功を保証しない。</p>
+<h2>35. TLS証明書とHTTPの責任範囲</h2>
+<p>TLS（Transport Layer Security）は通信の暗号化と相手の認証などを担う。一般的なHTTPSではTCP接続後にTLSのハンドシェイクを行い、証明書の信頼チェーン、有効期限、接続先名との一致などを検証する。証明書のSANにshop.example.testが含まれない場合、TCP 443が通っていてもブラウザは接続を拒否し得る。</p>
+<p>TLS確立後、HTTPのGET /ordersを送る。HTTP 200はそのHTTP要求に対する成功応答だが、業務データの整合性や後続の非同期処理成功まで保証しない。HTTP 503はサーバ側が利用不可を示す応答で、バックエンド停止や過負荷などを追加調査する。証明書検証を無効化する対処は安全性を損なうため本番の恒久対策にしない。</p>
+<h2>36. Linuxの段階的な障害調査：読み方の実演</h2>
+<p>架空の障害：curlの出力が Trying 198.51.100.20:443... の後に Connection timed out となった。名前解決結果と宛先IPは表示されているため、DNSの段階は進んだ。一方、ConnectedがないためTCP接続の成立は確認できない。次はip route getで経路、ss -lntでサーバ側の待受（サーバで実行）、FWログ、経路上のACLなどを確認する。</p>
+<pre><code class="language-bash">ip route get 198.51.100.20
+ss -lnt | grep ':443'</code></pre>
+<pre><code class="language-text">架空出力（サーバ側）
+LISTEN 0 511 0.0.0.0:443 0.0.0.0:*</code></pre>
+<p>サーバが443を待受中でも、途中のFWが拒否すれば接続できない。サーバでの待受確認とクライアントからの接続確認を両方行う。逆にcurlがConnectedの後に証明書エラーなら、経路よりTLSを優先して調べる。</p>
+<h2>37. Windowsの段階的な障害調査：ログと設定差分</h2>
+<p>架空の端末障害で、Resolve-DnsNameは正しいIP、Test-NetConnectionはFalse、route printの宛先経路が想定外だったとする。まず影響端末と正常端末のGet-NetIPConfiguration、Get-NetRoute、DNS応答、FWポリシーを同時刻で比較する。誤ったデフォルトゲートウェイが原因候補でも、より具体的な経路が優先される場合があるため実際の経路選択を確認する。</p>
+<pre><code class="language-powershell">Get-NetRoute -AddressFamily IPv4 | Sort-Object RouteMetric | Select-Object -First 12 DestinationPrefix,NextHop,RouteMetric
+Test-NetConnection 198.51.100.20 -Port 443 -InformationLevel Detailed</code></pre>
+<pre><code class="language-text">架空出力抜粋
+RemoteAddress    : 198.51.100.20
+RemotePort       : 443
+TcpTestSucceeded : False</code></pre>
+<p>Falseは接続試験の失敗という観測事実。FW・経路・待受のどれかはまだ未確定。変更履歴と機器ログを追加し、担当者承認のもと必要最小限の設定を修正する。</p>
+<h2>38. 障害対応の優先順位と業務復旧の証拠</h2>
+<p>最初の5分では発生時刻、対象端末・サーバ、影響機能、エラー、直近変更を整理する。次にDNS→経路→TCP→TLS→HTTP→業務の各段階を観測する。各段階で「成功した事実」と「まだ未確認の範囲」を明示する。例えばDNSが正しい、TCPが失敗なら、DNSの再設定より経路・FW・待受の調査を優先する。</p>
+<p>設定変更前に現在値と切戻し手順を保存し、影響範囲と承認者を確認する。復旧後は対象端末からTCP・TLS・HTTPを確認し、業務担当がログイン・検索・更新を試す。再発防止では監視と設定配布の差分検証を検討する。単なるping成功を復旧完了の証拠にしない。</p></article><nav><a href="033.html">前講：第33講</a> ｜ <a href="../index.html">講義一覧</a> ｜ 次講：第35講（未公開）</nav></main></body></html>
