@@ -1,0 +1,157 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第33講｜実務演習：Linux・Windowsの性能障害を切り分ける</title><link rel="stylesheet" href="../style.css"><style>main{max-width:900px;margin:auto;padding:24px;line-height:1.9}article p{margin:0 0 1.15em}article h2{margin:2em 0 .85em}article ol,article ul{padding-left:1.5em;margin:1em 0 1.3em}article li{margin:.45em 0}pre{overflow:auto;padding:16px;background:#f3f4f6}p{overflow-wrap:anywhere}img{max-width:100%;height:auto}table{width:100%;border-collapse:collapse;display:block;overflow-x:auto}td,th{border:1px solid #aab4c0;padding:8px;text-align:left}figure{margin:20px 0}figcaption{font-size:.85rem;color:#526071}</style></head><body><header><nav><a href="../index.html">講義一覧</a> ｜ <a href="../progress.html">進捗</a></nav></header><main><nav><a href="032.html">前講：第32講</a> ｜ 第33講 / 全224講 ｜ 次講：第34講（未公開）</nav><article><h1>第33講 実務演習：Linux・Windowsの性能障害を切り分ける</h1>
+<p><strong>第3編 OS｜全224講中第33講</strong></p>
+<p><strong>到達目標</strong>：CPU・メモリ・ディスクI/O・ネットワーク・DB待ちを区別し、Linux/Windowsの実際に近いコマンド出力・ログから障害原因候補を絞り、安全な対策と業務復旧確認を選べる。</p>
+<p><strong>資料と前提</strong>：LinuxとWindowsの一般的な性能観測原理を扱う。特定OS版・ツール版・Oracle/JP1/Citrixの版別公式資料は未照合。コマンドは未実行。出力、ログ、サーバ、時刻、業務データはすべて説明用の架空例。読み取りコマンドも本番では権限と負荷を確認する。</p>
+<p><strong>重要度</strong>：A必須＝性能指標の意味、CPU/メモリ/I/Oの見分け、ログと時系列、障害演習、安全な復旧。B理解補助＝カウンターの読み方、相関、監視設計。C発展＝Oracle/JP1/Citrixとの連携。</p>
+<h2>1. 演習の入口：遅いという症状は原因名ではない</h2>
+<p>利用者から「朝9時からWebが遅い」と連絡が来た。CPU使用率が高いのか、メモリ不足なのか、ディスクI/Oなのか、DB待ちなのかは、この一文だけでは分からない。性能障害とは、応答時間・処理件数・待ち時間が要求水準を満たせなくなる状態。最初の仕事は「遅い」を測定可能な事実に変えることだ。</p>
+<p>本講ではLinuxとWindowsの両方で、正常時の処理→性能指標→ログ・コマンド→仮説→追加観測→安全な対処→業務復旧の順に追う。<strong>CPUが高いからCPU増設、メモリが少ないから即増設、ディスク使用率100%だから容量不足</strong>という短絡を避ける。</p>
+<h2>2. 性能の三つの観点：遅延・処理量・飽和</h2>
+<p><strong>遅延（latency）</strong>は一つの要求が完了するまでの時間。<strong>処理量（throughput）</strong>は1秒に処理した要求数やI/O件数。<strong>飽和（saturation）</strong>はCPU・メモリ・ストレージなどの処理能力に対し仕事が積み上がる状態。利用者の「遅い」は遅延の問題だが、原因は処理量の増加や飽和にあるかもしれない。</p>
+<p>例えば普段100msで返るAPIが2秒かかる一方、CPU使用率は20%なら、CPU計算よりDB接続待ちや外部API待ちを疑う。逆にCPU使用率95%、実行待ちが多く、特定プロセスがCPUを消費していればCPU側が有力。<strong>応答時間と資源使用量を同じ時刻で比較する</strong>。</p>
+<h2>3. 正常処理の時系列：Web/AP/DBで何が起こるか</h2>
+<p>利用者のブラウザはDNSでWebサーバ名を解決し、TCP接続後にHTTP要求を送る。WebサーバはAPへ処理を渡し、APは必要に応じてDBへSQLを送る。DBはメモリ上のキャッシュまたはストレージからデータを読み、結果をAPへ返す。APが応答を生成し、Webサーバから利用者へ返す。</p>
+<p>この一連の時間には、ネットワーク、CPU処理、ディスク読み書き、ロック待ち、外部サービス待ちが含まれる。各段階のどこで時間が伸びたかを調べるため、Webのアクセスログ、APの処理時間、DBの待機イベント、OSの指標を同じ時刻に並べる。</p>
+<h2>4. 構成図：障害の観測点を置く</h2>
+<figure><img src="../assets/lesson033/performance-triage.svg" alt="性能障害の観測点を示したWeb・AP・DB構成図"><figcaption>性能障害の観測点を示したWeb・AP・DB構成図</figcaption></figure>
+<p>図の①WebはHTTP応答時間とエラー、②APはプロセスCPU・RSS・スレッド・接続プール、③DBはSQL・ロック・I/O、④OSはCPU・メモリ・ディスク・ネットワークを確認する場所。矢印は処理の依存関係を表す。Webの応答が遅い場合でも、Web自身が原因とは限らない。APやDBからの返答を待つ時間もWebの応答時間に含まれる。</p>
+<h2>5. 最初の5分：範囲・時刻・変更履歴を固定する</h2>
+<p>障害連絡を受けたら、いつから、誰が、どの機能で、何秒遅いか、全員か一部か、エラーがあるかを聞く。直近のパッチ、デプロイ、ジョブ開始、バックアップ、ストレージ変更も確認する。ただし<strong>変更があったことは因果関係の証明ではない</strong>。</p>
+<p>例：「09:05から注文検索の95パーセンタイル応答時間が0.3秒→4.5秒、ログインは正常、AP2台の片系だけ遅い」。95パーセンタイル（p95）とは、測定した要求の95%がその時間以内に完了する値。平均だけでは一部の遅い要求が隠れるため、p95も見る。障害開始時刻をそろえ、正常時と比較する。</p>
+<h2>6. Linux CPU：top・ps・load averageを読む</h2>
+<p>LinuxでCPUが疑わしいときはtopやpsを使う。<strong>CPU使用率</strong>はCPUが処理に使われている割合。<strong>load average</strong>は実行可能な仕事や割り込み不能な待ちなどの平均的な数で、CPU使用率そのものではない。コア数、待ち状態、仮想環境の制限と合わせて解釈する。</p>
+<pre><code class="language-bash">top -b -n 1 | head -n 18
+ps -eo pid,comm,%cpu,%mem,stat --sort=-%cpu | head
+nproc</code></pre>
+<pre><code class="language-text">架空出力
+%Cpu(s): 92.0 us, 4.0 sy, 1.0 id, 0.0 wa, 0.0 st
+load average: 15.8, 14.2, 12.1
+PID   COMMAND  %CPU  %MEM STAT
+2180  java     680.0  34.2 Sl
+1221  nginx     4.2   1.1 S
+$ nproc
+8</code></pre>
+<p>javaの%CPUが680%なのはマルチコア上で複数スレッドがCPUを使っている例で、単一コア基準の表示では100%を超える。8論理CPUでCPUアイドルが1%、負荷平均が15.8ならCPU競合を疑う。ただしプロセス内のどの処理が重いかは別途スレッド・APログ・プロファイルで確認する。</p>
+<h2>7. Linux CPUの落とし穴：iowaitとsteal</h2>
+<p>topの<strong>wa（iowait）</strong>はCPUがI/O完了を待つ時間に関係する指標で、ディスク自体の使用率ではない。<strong>st（steal）</strong>は仮想マシンが実行可能なのにハイパーバイザー側の都合でCPUを使えなかった時間。waが高いならディスクI/O遅延を、stが高いなら仮想化基盤のCPU競合を調べる候補になる。</p>
+<p>例えばCPUのus=10%、id=10%、wa=75%なら「CPU計算が重い」と決めつけず、iostatでデバイス遅延、アプリの読み書き、ストレージ基盤を確認する。<strong>waの高さだけで特定ディスクの故障は確定しない</strong>。</p>
+<h2>8. Windows CPU：Get-Processとパフォーマンスカウンター</h2>
+<p>WindowsではGet-ProcessでCPU時間とメモリを確認できる。<strong>Get-ProcessのCPU列は通常、起動からの累積CPU時間（秒）</strong>であり、瞬間CPU使用率%ではない点に注意する。瞬間的な利用率や継続傾向はパフォーマンスカウンターを複数時点で測る。</p>
+<pre><code class="language-powershell">Get-Process | Sort-Object CPU -Descending | Select-Object -First 5 Name,Id,CPU,WorkingSet64
+Get-Counter '\Processor(_Total)\% Processor Time' -SampleInterval 2 -MaxSamples 3</code></pre>
+<pre><code class="language-text">架空出力
+Name   Id    CPU      WorkingSet64
+java   4200  18800.3  2800000000
+w3wp   3512  7200.1    820000000
+
+Timestamp                 CookedValue
+2026/12/06 09:10:00       91.2
+2026/12/06 09:10:02       93.4
+2026/12/06 09:10:04       92.1</code></pre>
+<p>CPU列が大きいjavaは長時間動いているだけかもしれない。カウンターでCPU全体が高いと分かっても、どのプロセスが<strong>今</strong>使っているかは時系列の差分や別カウンターで確認する。</p>
+<h2>9. メモリの内部原理：RSS・キャッシュ・swap</h2>
+<p>プロセスはメモリ上に実行コード・データを置く。Linuxの<strong>RSS（Resident Set Size）</strong>はプロセスが物理メモリ上に保持しているページの概算で、共有ページを含むため単純合計は物理メモリ総量と一致しない。OSは空きメモリをページキャッシュに使うため、freeのfree列が少ないだけでは不足と判断できない。</p>
+<p>物理メモリが圧迫されると、OSは再利用可能なキャッシュを回収したり、一部のページをswapへ退避したりする。必要なページがメモリにないとページフォルトが発生し、ディスクからの読み込みが必要な場合は遅延が増える。ページフォルトすべてがディスクI/Oを伴うわけではない。</p>
+<h2>10. Linuxメモリ：free・vmstatの読解</h2>
+<pre><code class="language-bash">free -h
+vmstat 1 3
+ps -eo pid,comm,rss --sort=-rss | head</code></pre>
+<pre><code class="language-text">架空出力
+              total   used   free   buff/cache  available
+Mem:           16Gi   14Gi  180Mi       1.8Gi      410Mi
+Swap:           4Gi  3.1Gi  900Mi
+
+procs -----------memory---------- ---swap-- -----io---- -system-- ------cpu-----
+ r  b   swpd   free   buff cache   si   so    bi    bo   in   cs us sy id wa st
+ 2  3 3174400 184320  70000 1100000 1800 1200 2400 800 2200 3800 25 10 30 35 0
+ 1  4 3174400 181000  69000 1080000 2200 1500 2800 900 2300 3900 20 12 25 43 0</code></pre>
+<p>availableが410Miと少なく、si（swap-in）・so（swap-out）が継続して発生しているならメモリ圧迫の可能性が高い。si/soは通常KB/秒の表示。swpdが大きいだけでは現在も激しくswapしているとは言えない。</p>
+<h2>11. Windowsメモリ：Working Setとハードフォルト</h2>
+<p>Windowsの<strong>Working Set</strong>はプロセスが物理メモリに保持するページ群。LinuxのRSSと概念的に似るが、同一指標ではない。WindowsではAvailable MBytes、Pages/sec、Page Reads/sec、プロセスのPrivate Bytesなどを組み合わせる。Pages/secだけでは必ずしもページファイルへの読み書きを意味しないため、ディスクから読み込むハードフォルトやページングファイル使用率も確認する。</p>
+<pre><code class="language-powershell">Get-Counter '\Memory\Available MBytes','\Memory\Page Reads/sec' -SampleInterval 2 -MaxSamples 3
+Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 5 Name,Id,WorkingSet64</code></pre>
+<pre><code class="language-text">架空出力
+Timestamp                 Path                         CookedValue
+2026/12/06 09:12:00       \\ap01\memory\available mbytes  180
+2026/12/06 09:12:00       \\ap01\memory\page reads/sec     120</code></pre>
+<p>使用可能メモリが小さく、ページ読み込みが高く、応答遅延も同時に悪化していればメモリ圧迫を疑う。単発値ではなく継続的な変化と業務影響を照合する。</p>
+<h2>12. ディスクI/O：容量と性能を混同しない</h2>
+<p><strong>ディスク使用率（容量）</strong>はファイルがどれだけ保存されているか。一方、<strong>I/Oの性能</strong>は読み書き要求を何件処理し、何ミリ秒待つか。容量が30%しか使われていなくても、ランダムI/Oが集中すれば応答は遅くなる。逆に容量90%でも直ちにI/Oが遅いとは限らないが、容量不足は書き込み失敗を招く。</p>
+<p>Linuxではdf -hで容量、iostat -xz 1でデバイスI/Oを確認する。iostatは通常sysstatパッケージに含まれ、環境によって未導入。awaitは要求の平均応答時間（ms）、%utilはデバイスがI/O処理に費やした時間の割合を示すが、SSD・並列I/O環境で飽和率として単純に読めない場合がある。</p>
+<h2>13. Linux iostat：待ち時間の増加を読む</h2>
+<pre><code class="language-bash">df -h /var/lib/app
+iostat -xz 1 3</code></pre>
+<pre><code class="language-text">架空出力
+Filesystem      Size Used Avail Use% Mounted on
+/dev/mapper/vg0  200G  70G  130G  35% /var/lib/app
+
+Device  r/s   w/s   r_await w_await aqu-sz %util
+nvme0n1 420.0 210.0  85.0    62.0    18.4   99.0</code></pre>
+<p>容量使用率は35%だが、r_awaitが85ms、w_awaitが62msと高い。アプリの通常時が数msならI/O遅延を疑う。aqu-szは平均的なI/O待ち行列の深さに関係する。ここから「ストレージが遅い」仮説は立つが、原因がバックアップの大量I/O、DBのランダム読み、仮想化基盤、デバイス異常のどれかは未確定。</p>
+<h2>14. Windowsディスク：Avg. Disk sec/Readを読む</h2>
+<p>Windowsではパフォーマンスカウンターでディスクの読み書き遅延を調べる。<strong>Avg. Disk sec/Read</strong>は平均読み取り応答時間を秒で示す。例えば0.080なら80ms。LogicalDiskは論理ボリューム、PhysicalDiskはOSから見た物理ディスクの観測点であり、仮想ディスクやSANでは背後の装置構成と一対一とは限らない。</p>
+<pre><code class="language-powershell">Get-Counter '\PhysicalDisk(_Total)\Avg. Disk sec/Read','\PhysicalDisk(_Total)\Avg. Disk sec/Write' -SampleInterval 2 -MaxSamples 3</code></pre>
+<pre><code class="language-text">架空出力
+Counter                                  CookedValue
+Avg. Disk sec/Read                        0.082
+Avg. Disk sec/Write                       0.064</code></pre>
+<p>読み82ms、書き64ms。普段の値、I/O量、影響を受けるボリューム、ストレージ監視を照合する。高遅延だけでディスク交換を決めない。</p>
+<h2>15. ネットワーク待ちとCPU待ちの違い</h2>
+<p>APがDBへ接続して返答を待っている間、APのCPU使用率は低いことがある。つまり<strong>CPUが低い＝アプリが速い</strong>ではない。TCP接続失敗、再送、DNS解決遅延、接続プール枯渇、DB側ロック待ちなどは別の層の問題。</p>
+<p>Linuxならss -tan、curlの時間計測、WindowsならTest-NetConnectionやGet-NetTCPConnectionなどで接続状態を確認する。ただしTCP接続が成功してもSQLやHTTPの業務処理が正常とは限らない。ネットワーク・DB・アプリの各ログで同一要求を追う。</p>
+<h2>16. Linuxの時系列ログ：journalctlとアプリログ</h2>
+<pre><code class="language-bash">journalctl --since '2026-12-06 09:00:00' --until '2026-12-06 09:20:00' -p warning --no-pager
+journalctl -u order-api --since '2026-12-06 09:00:00' --no-pager</code></pre>
+<pre><code class="language-text">架空ログ
+Dec 06 09:08:11 ap01 order-api[2180]: WARN pool: waiting for DB connection 3000ms
+Dec 06 09:08:14 ap01 order-api[2180]: ERROR request=R4821 /orders/search timeout 5000ms
+Dec 06 09:08:15 ap01 systemd[1]: order-api.service: Consumed 2min 11s CPU time.</code></pre>
+<p>接続プール待ちと検索タイムアウトは観測できる。しかしプールが足りない原因はDB遅延、接続リーク、同時要求急増など複数。systemdのCPU消費時間は累積的な情報で、当該5秒のCPU飽和を直接示さない。APのプール使用数、DBセッション、SQL待機を追加確認する。</p>
+<h2>17. Windowsイベントログ：性能低下の手掛かり</h2>
+<p>WindowsのSystemログにはディスク、ドライバー、サービス関連イベントが記録される場合がある。イベントIDだけで原因を断定せず、Provider、時刻、メッセージ、対象デバイスを読む。</p>
+<pre><code class="language-powershell">Get-WinEvent -FilterHashtable @{LogName='System';StartTime=(Get-Date).AddHours(-2)} | Select-Object -First 30 TimeCreated,ProviderName,Id,LevelDisplayName,Message</code></pre>
+<pre><code class="language-text">架空ログ
+TimeCreated : 2026-12-06 09:09:03
+ProviderName: disk
+Id          : 153
+Message     : The IO operation at logical block address ... was retried.</code></pre>
+<p>この例はI/O操作の再試行が記録されたことを示す。デバイス故障、ストレージ経路、負荷、仮想基盤などを調べる手掛かりだが、<strong>この1行だけで物理ディスク故障と確定しない</strong>。同時刻のI/O遅延と基盤監視を照合する。</p>
+<h2>18. 相関の取り方：同じ時刻と同じ対象を比較</h2>
+<p>性能障害は一つのメトリクスだけで断定しない。09:05にp95応答時間が増加、09:06にAPのCPUは25%、09:07にDB接続待ちが増加、09:08にDBディスクの読み取り遅延が80ms、09:09にバックアップが開始した、と並べれば原因仮説が立つ。ただし<strong>バックアップ開始が後なら、それだけで09:05からの遅延を説明できない</strong>。時刻の整合性が必要。</p>
+<p>監視データの収集間隔、ログのタイムゾーン、サーバ時刻同期、対象ホストを確認する。平均値だけでなく最大値やp95を使い、正常時の基準値と比較する。</p>
+<h2>19. Linux障害演習①：初期症状と一次観測</h2>
+<p>架空の業務システム。09:00から注文検索が0.4秒→6秒へ悪化。WebはHTTP 200を返すが検索が遅い。Linux APサーバのtopではCPU使用率25%、load average 2.1（8CPU）、free -hではavailable 5GiB、vmstatのsi/soはほぼ0。DBサーバのiostatではr_await 75ms、%util 98%。</p>
+<p>この時点ではCPU飽和・メモリ圧迫の可能性は相対的に低く、DB側I/O遅延を疑う。しかしDBディスクの遅延が原因なのか、SQLの大量読みが原因なのか、バックアップなど別処理が負荷を作っているのかは未確定。</p>
+<h2>20. Linux障害演習②：追加ログと仮説比較</h2>
+<p>追加観測：DBの読み取りIOPSが通常150→900へ増加。09:00にJP1から起動された集計ジョブが大量の表走査を開始。DBのSQL実行統計では集計SQLの物理読み込みが突出。APの注文検索はDBの読み取り完了を待っている。これなら「JP1ジョブに伴うDB I/O競合」が有力な原因候補になる。</p>
+<p>ただしJP1ジョブの停止は業務処理に影響するため、ジョブ担当とDB担当に確認する。即時にkillしたりDBを再起動したりしない。集計の実行時間変更、SQL最適化、I/O分離、負荷制限などを比較する。</p>
+<h2>21. Linux障害演習③：対策と業務復旧</h2>
+<p>承認を得て集計ジョブを安全に一時停止し、再実行条件を確認したとする。DBのr_awaitが75ms→8ms、注文検索p95が6秒→0.5秒、エラー率が平常値へ戻った。業務担当が検索・登録・集計結果を確認し、ジョブ再開計画を記録する。</p>
+<p>ここで<strong>OS指標が戻っただけで復旧完了とはしない</strong>。注文登録のDB更新が成功するか、集計に欠落や二重処理がないかまで確認する。再発防止はジョブ時間帯の見直し、SQLの実行計画、監視しきい値、負荷試験。</p>
+<h2>22. Windows障害演習①：CPU高騰に見えるケース</h2>
+<p>架空のWindows APサーバ。09:10にAPI応答が1秒→8秒。Get-CounterでProcessor(_Total)が95%前後、Available MBytesは5,000、ディスク読み取り遅延は0.005秒。Get-ProcessのCPU累積値が最大のjavaが疑われるが、累積値だけでは今の犯人と確定しない。</p>
+<p>追加でプロセス別の% Processor Timeを時系列に取得すると、w3wpが急増していた。APログでは画像変換処理のリクエストが増加。CPU計算が増えた仮説が有力になる。Windowsのカウンターはインスタンス名・プロセスIDの対応を確認する。</p>
+<h2>23. Windows障害演習②：切り分けと復旧</h2>
+<p>画像変換機能の直近リリースで、一度に処理する画像数の制限が外れていたと分かった。変更履歴とアプリログで因果関係を確認し、承認のうえ設定を元に戻す。CPU利用率が95%→35%、API p95が8秒→0.8秒、エラー率も正常化。設定変更前後の記録と業務確認を残す。</p>
+<p>CPU高騰があっても、無条件のサーバ増設やプロセス強制終了は第一選択ではない。処理内容と直近変更を確認し、影響の小さい対策を選ぶ。</p>
+<h2>24. 複数原因の見分け：CPU・メモリ・I/O・DB待ち</h2>
+<table><thead><tr><th>観測</th><th>有力な仮説</th><th>追加確認</th><th>早まった対策</th></tr></thead><tbody><tr><td>CPU 95%、実行待ち多い</td><td>CPU競合</td><td>プロセス別・スレッド別CPU</td><td>無条件のメモリ増設</td></tr><tr><td>available低下、si/so継続</td><td>メモリ圧迫</td><td>RSS、リーク、swap、OOM</td><td>即swap無効化</td></tr><tr><td>r_await高い、I/Oキュー増</td><td>I/O遅延</td><td>I/O発生元、ストレージ監視</td><td>即ディスク交換</td></tr><tr><td>CPU低い、DB接続待ち増</td><td>DB/ネットワーク待ち</td><td>SQL待機、接続プール、TCP</td><td>APのCPU増設</td></tr><tr><td>TCP成功、HTTP処理遅い</td><td>アプリ・DB内部処理</td><td>APログ、DB待機、要求ID</td><td>FWを全面開放</td></tr></tbody></table>
+<p>この表は「原因確定表」ではなく、<strong>次にどの証拠を集めるかを決める表</strong>。複数原因が重なることもある。</p>
+<h2>25. 安全な初動と避ける操作</h2>
+<p>本番障害では、ログ・メトリクスの保存、影響範囲の把握、担当者への連絡を先に行う。強制終了、サービス再起動、swap無効化、キャッシュ削除、ディスク交換、FW変更は、影響と切戻しを評価してから実施する。</p>
+<p>特にDBの再起動は全APへ影響し、処理中のトランザクションを中断する可能性がある。JP1ジョブを停止すると再実行で二重登録が起きることがある。<strong>観測のための読み取りコマンドと、状態を変える操作を区別する</strong>。</p>
+<h2>26. 設計判断：監視指標・しきい値・アラート</h2>
+<p>CPU使用率90%だけを監視しても、DB待ちやI/O遅延は見逃す。Web p95、エラー率、CPU、availableメモリ、swap-in/out、ディスクawait、I/O量、DB接続待ち、ジョブ所要時間を組み合わせる。</p>
+<p>しきい値は平常時の傾向と業務SLO（サービス水準目標）に合わせる。CPUが短時間100%でもバッチなら正常な場合がある一方、p95が長時間悪化すればCPUが低くても障害。<strong>単発値より継続時間と業務影響</strong>を重視する。</p>
+<h2>27. 設計判断：増強か、処理改善か、負荷分散か</h2>
+<p>CPU増設はCPU計算がボトルネックの場合に有効だが、DB待ちが主因なら改善しない。メモリ増設は継続的なメモリ圧迫に有効だが、リークを放置すると再発する。高速ストレージへの移行はI/O遅延に効く場合があるが、非効率SQLの大量読みを放置すると費用対効果が低い。</p>
+<p>対策の候補は①負荷を減らす（SQL改善・ジョブ時間変更）、②処理を分散する（台数・キュー）、③資源を増やす、④設計を変える（キャッシュ・非同期化）。費用、リスク、再発可能性、切戻しを比較する。</p>
+<h2>28. Oracle・JP1・Citrixの性能観測</h2>
+<p>Oracle DatabaseではCPUだけでなく、SQL実行時間、待機イベント、物理I/O、ロック、セッション数などを調べる。AWR/ASHなどの利用可否やライセンス条件は製品版と契約に依存するため現場手順に従う。JP1ではジョブの開始時刻、並列数、処理件数、再実行条件を確認し、OS指標と突き合わせる。</p>
+<p>Citrixではユーザーの「画面が遅い」をサーバCPUだけで判断せず、セッション、ログオン時間、プロファイル、ネットワーク遅延、VDAやバックエンドアプリの応答を分ける。製品固有コマンドやしきい値は版別資料の確認が必要。</p>
+<h2>29. 実務報告の型：事実・仮説・対策・確認</h2>
+<p>障害報告は「DBが遅かった」で終わらせない。例：「09:00から注文検索p95が0.4秒→6秒。AP CPU25%、available5GiB、DB読み取り待ち75ms。09:00開始の集計SQLで物理I/O増加を確認。承認後ジョブを一時停止し、DB待ち8ms、検索p95 0.5秒に回復。注文登録と集計整合性を確認。再発防止はジョブ時間変更とSQL見直し」。</p>
+<p><strong>観測事実、原因仮説、実施した変更、業務復旧の証拠</strong>を分けて書くと、次の担当者が同じ調査を再現できる。</p>
+<h2>30. 総まとめと次講への接続</h2>
+<p>性能障害はCPU・メモリ・ディスク・ネットワーク・アプリ・DBがつながって起こる。まず利用者影響と発生時刻を固定し、正常時との比較で候補を絞る。Linuxではtop、free、vmstat、iostat、journalctl、WindowsではGet-Counter、Get-Process、Get-WinEventなどを使い、<strong>指標が何を表し、何を証明しないか</strong>を区別する。</p>
+<p>一つの指標だけで原因を断定せず、追加観測→安全な対処→業務復旧確認まで進める。第33講は第3編OSの実務演習の締めくくり。次は第34講「ネットワークの全体像とOSI・TCP/IPモデル」で、通信の層を体系的に学ぶ。</p></article><nav><a href="032.html">前講：第32講</a> ｜ <a href="../index.html">講義一覧</a> ｜ 次講：第34講（未公開）</nav></main></body></html>
