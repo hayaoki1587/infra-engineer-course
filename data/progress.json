@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 33,
+  "completed_count": 34,
   "lessons": [
     {
       "number": 1,
@@ -970,10 +970,34 @@
     },
     {
       "number": 34,
-      "status": "not_started",
-      "attempts": [],
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-08",
+          "answers": [
+            "C",
+            "A",
+            "D",
+            "B",
+            "C",
+            "A",
+            "D",
+            "B",
+            "A",
+            "C"
+          ],
+          "score": 15,
+          "max_score": 15,
+          "correct_count": 10,
+          "notes": "第34講の実務判断型四択10問15点満点を全問正解。OSI7層とTCP/IP4層の概念対応、HTTPSのカプセル化、別サブネット宛て次ホップMAC、UDPとQUIC、TCP接続と業務成功の違い、DNS成功・TCP失敗時の調査、最長プレフィックス一致、HTTP503時のWeb/AP/LB切り分け、誤ゲートウェイ配布の安全な復旧、TLS証明書SAN/SNIを適切に判断。全40選択肢を解説。四択上の弱点なし。実機操作・記述式は未評価。"
+        }
+      ],
       "weaknesses": [],
-      "review_topics": []
+      "review_topics": [
+        "発展：ARP成功でもゲートウェイ先への到達性が保証されない理由をパケット・経路表で説明する",
+        "発展：最長プレフィックス一致とデフォルト経路の優先関係をLinux/Windowsで確認する",
+        "発展：DNS→TCP→TLS→HTTP→業務の各段階を実機ログから切り分け、復旧確認を記述する"
+      ]
     },
     {
       "number": 35,
