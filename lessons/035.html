@@ -1,0 +1,115 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第35講｜Ethernet・MACアドレス・スイッチング</title><link rel="stylesheet" href="../style.css"><style>main{max-width:900px;margin:auto;padding:24px;line-height:1.9}article p{margin:0 0 1.15em}article h2{margin:2em 0 .85em}pre{overflow:auto;padding:16px;background:#f3f4f6}p{overflow-wrap:anywhere}img{max-width:100%;height:auto}table{width:100%;border-collapse:collapse;display:block;overflow-x:auto}td,th{border:1px solid #aab4c0;padding:8px;text-align:left}figure{margin:20px 0}figcaption{font-size:.85rem;color:#526071}</style></head><body><header><nav><a href="../index.html">講義一覧</a> ｜ <a href="../progress.html">進捗</a></nav></header><main><nav><a href="034.html">前講：第34講</a> ｜ 第35講 / 全224講 ｜ 次講：第36講（未公開）</nav><article><h1>第35講 Ethernet・MACアドレス・スイッチング</h1>
+<p><strong>第4編 ネットワーク｜全224講中第35講</strong></p>
+<p><strong>到達目標</strong>：Ethernetフレーム、MACアドレス、スイッチの学習・転送、ARPとの役割分担を時系列で説明し、Linux・Windows・スイッチのログからL2障害を安全に切り分ける。</p>
+<p><strong>資料・検証範囲</strong>：一般的なEthernetとIEEE 802.1系の概念を説明する。RFC・IEEE原文とベンダーの版別マニュアルは今回未照合。構成、ログ、MAC、時刻は架空例で、コマンドは実機未実行。スイッチCLIはCisco系の一例であり、機種別仕様の確認が必要。</p>
+<p><strong>重要度</strong>：A必須＝フレーム・MAC・スイッチ学習・既知/未知転送・ARP・正常時系列・障害切り分け。B理解補助＝VLAN・STP・NICカウンタ・コマンド。C発展＝セキュリティ・冗長化。</p>
+<h2>1. 障害の入口：同じLANなのにサーバへ接続できない</h2>
+<p>ある朝、Web/AP/DB構成の業務システムで、一部端末だけファイル共有とWebに接続できない。DNSは正しく、サーバのIPも変わっていない。端末のリンクランプは点灯し、スイッチも稼働している。それでも通信できない理由は、端末から次の機器へデータを届けるEthernet（イーサネット）の仕組みに問題があるかもしれないからである。前講はIPやTCPを中心に全体を追った。今回はその下で働くL2（データリンク層）を理解し、「リンクがUP」と「目的の相手にフレームが届く」の差を説明できるようにする。</p>
+<h2>2. Ethernetは何を決める規格か</h2>
+<p>Ethernetは主に有線LANで使われる通信技術群で、同じリンク上でデータをフレームという単位にまとめて送受信する方法などを定める。フレームとは宛先や送信元を示す情報とデータ本体をまとめた箱のようなもの。ただし実際には信号、ケーブル、速度の規格も関係する。IPがネットワークを越えて宛先を表すのに対し、Ethernetは現在のリンクでどの機器に届けるかを扱う。スイッチはそのフレームをポート間で転送する。</p>
+<h2>3. 構成図：PC・スイッチ・サーバ・ルータ</h2>
+<figure><img src="../assets/lesson035/ethernet-switching.svg" alt="Ethernetフレームとスイッチの学習・転送の構成図"><figcaption>Ethernetフレームとスイッチの学習・転送の構成図</figcaption></figure>
+<p>架空の単一VLAN 10。PC-AはMAC AA:AA:AA:AA:AA:0A、PC-BはBB:BB:BB:BB:BB:0B、WebはCC:CC:CC:CC:CC:20、ルータはDD:DD:DD:DD:DD:01とする。スイッチのポート1にPC-A、2にPC-B、3にWeb、24にルータが接続される。これらは説明用のMAC表記であり実在機器の識別子ではない。図の点線は初回の未知宛先フレームが同じVLANの複数ポートに複製される様子、実線は学習後の転送を示す。</p>
+<h2>4. MACアドレスの意味と表記</h2>
+<p>MAC（Media Access Control）アドレスは、Ethernetフレームで主に同一L2ネットワーク内の送信元・宛先を表す識別子。通常は48ビットで、例えば02:11:22:33:44:55のように16進数12桁を区切って表す。機器に割り当てられることが多いが、仮想NIC、管理設定、プライバシー機能などで変更・生成されることもある。したがってMACを人や物理装置の不変の身分証とみなしてはいけない。02で始まる例はローカル管理アドレスの説明に適する。</p>
+<h2>5. ユニキャスト・ブロードキャスト・マルチキャスト</h2>
+<p>ユニキャストは特定の宛先MACに送る通信。ブロードキャストは同じL2ブロードキャストドメインの全員に知らせるための宛先FF:FF:FF:FF:FF:FFを使う。IPv4のARP要求は典型例。マルチキャストは参加するグループに向けた通信で、スイッチの機能や設定によって転送範囲が変わる。ブロードキャストはルータを通常越えないため、IPネットワークが違えば同じMAC宛先を直接使って届けるわけではない。</p>
+<h2>6. Ethernetフレームの構造</h2>
+<p>一般的なEthernet IIフレームには宛先MAC（6バイト）、送信元MAC（6バイト）、EtherType（2バイト）、ペイロード（データ本体）、FCS（Frame Check Sequence、誤り検出用4バイト）がある。EtherTypeの0x0800はIPv4、0x0806はARP、0x86DDはIPv6を示す例。802.1QのVLANタグが入るとヘッダ構造が拡張される。FCSは通常NICが検査・処理し、OSの一般的なパケットキャプチャに表示されないこともある。EthernetのFCSは誤りを検出するが、TCPのようなエンドツーエンドの再送保証ではない。</p>
+<h2>7. MTUとフレーム長を混同しない</h2>
+<p>MTU（Maximum Transmission Unit）はそのリンクで一度に運べるネットワーク層のデータ量の上限を表すことが多い。通常のEthernetのIP MTUは1500バイトが代表例で、EthernetのMACヘッダやFCSは別に存在する。VLANタグやジャンボフレームの利用条件は機器・構成に依存する。MTU不一致では小さい通信は成功し、大きいデータで問題が現れることがある。ただし今回の主題はMAC学習であり、MTUはL2の切り分けで混同しないための補足とする。</p>
+<h2>8. NIC・ポート・リンクUPの意味</h2>
+<p>NIC（Network Interface Controller）は端末・サーバのネットワーク接続機能。スイッチポートとNICが物理信号を確立するとリンクUPになる。速度や全二重などの条件も交渉されることがある。しかしリンクUPはケーブルと対向の基本的な接続状態を示すだけで、VLANが正しい、スイッチが正しく転送する、ARPが成功する、IP経路が正しいことまでは保証しない。障害時にはまずリンクとエラーカウンタを確認し、その後L2転送へ進む。</p>
+<h2>9. スイッチのMACアドレステーブルとは</h2>
+<p>L2スイッチは、どのMACがどのポートの先にいるかを記憶する。この対応表をMACアドレステーブル、CAMテーブル、FDB（Forwarding Database）などと呼ぶ。一般的にはVLANとMACアドレスの組をキーとして、ポートを記録する。例えばVLAN10のAA:...:0Aがポート1、CC:...:20がポート3という対応を持つ。テーブルはIPアドレス表ではない。IP→MACを調べるARPテーブルとは所有者も用途も違う。</p>
+<h2>10. 学習の内部原理：送信元MACを見る</h2>
+<p>スイッチはフレームを受け取ると、通常そのフレームの送信元MACと受信ポート、所属VLANを学習する。PC-Aからフレームがポート1に届けば、VLAN10のAA:...:0Aはポート1の先だと記録する。重要なのは、学習するのは通常「宛先MAC」ではなく「送信元MAC」という点。宛先は転送先の検索に使う。ポート移動、端末の入替え、仮想マシン移動などで学習先は変わり得る。</p>
+<h2>11. 既知ユニキャスト：宛先ポートだけへ転送</h2>
+<p>PC-AからWebのMAC CC:...:20宛てのフレームが入る。スイッチのテーブルにVLAN10、CC:...:20→ポート3があれば、通常はポート3へ転送する。ポート2や24へ無条件に複製しない。これがスイッチが不要な転送を減らせる理由。宛先MACが受信ポートと同じ側に学習されていれば、そのポートへ送り返さずフィルタすることもある。</p>
+<h2>12. 未知ユニキャスト：なぜフラッディングするか</h2>
+<p>宛先MACが同一VLANのテーブルにまだない場合、スイッチは一般に受信ポート以外のそのVLANに属する転送可能なポートへフレームを複製する。これを未知ユニキャストフラッディングという。初回通信、テーブルのエージング、MAC移動の直後に起こり得る。フラッディングは必ず障害ではないが、頻発すると帯域やセキュリティの観点で問題になることがある。スイッチの設定やセキュリティ機能によって抑制・破棄される場合もある。</p>
+<h2>13. ブロードキャスト転送とARP要求</h2>
+<p>PC-Aが同じサブネットのWebのMACを知らない場合、IPv4ではARP要求をブロードキャストする。スイッチはそのVLANの転送可能な他ポートへ配信し、対象IPを持つWebが通常ユニキャストのARP応答を返す。応答を受けたPC-AはIP→MAC対応をARPキャッシュに保存する。一方スイッチはARP要求と応答のフレームの送信元MACを見てMAC→ポートを学習する。ARPとMACテーブルは同じ通信に関わるが、役割が違う。</p>
+<h2>14. 正常処理の時系列：PC-Aから同一VLANのWebへ</h2>
+<p>①PC-AはWebのIPが自分と同一サブネットと判断する。②ARPキャッシュに対応がなければARP要求をブロードキャストする。③スイッチはPC-Aの送信元MACをポート1として学習し、要求をVLAN10内に転送する。④WebがARP応答を返す。⑤スイッチはWebの送信元MACをポート3として学習する。⑥PC-Aは宛先MACをWebにしたEthernetフレームへIPパケットを格納する。⑦スイッチはテーブルを参照してポート3へ転送する。⑧Webが受信し、上位のIP/TCP/HTTPへ処理を渡す。TCP成功や業務成功はこの先の話である。</p>
+<h2>15. 別サブネット宛て：宛先MACはルータ</h2>
+<p>PC-Aが別サブネットのDBへ通信する場合、IPの宛先はDBのままだが、最初のEthernetフレームの宛先MACは通常デフォルトゲートウェイのMACになる。ARPで調べるのもゲートウェイのIPに対応するMAC。スイッチはルータのMACが学習されているポート24へ転送する。ルータはIP経路表を使い、次のリンク用のフレームを作り直す。ここでMACアドレスは区間ごとに変わるが、通常のルーティングではIPの最終宛先は維持される。NATがある場合は例外がある。</p>
+<h2>16. MACテーブルとARPテーブルの比較</h2>
+<table><thead><tr><th>観点</th><th>スイッチのMACテーブル</th><th>端末・ルータのARPテーブル</th></tr></thead><tbody><tr><td>対応関係</td><td>VLAN＋MAC → スイッチポート</td><td>IPv4アドレス → MAC</td></tr><tr><td>主な目的</td><td>フレームの転送先を決める</td><td>同一リンクの送信先MACを知る</td></tr><tr><td>学習方法</td><td>受信フレームの送信元MACなど</td><td>ARP要求・応答など</td></tr><tr><td>確認場所</td><td>スイッチ管理画面・CLI</td><td>Linux <code>ip neigh</code>、Windows <code>arp -a</code></td></tr><tr><td>誤解しやすい点</td><td>IPの経路表ではない</td><td>ルータの先の到達性は分からない</td></tr></tbody></table>
+<p>両者が正常でもFWやIP経路が誤っていればWebは開かない。逆にARPが失敗していれば、同一リンクでの配送をまず調べる。</p>
+<h2>17. MACテーブルのエージングとMAC移動</h2>
+<p>動的に学習したMACの情報は一定時間利用されないと削除されることがある。これをエージングという。期限は機器・設定に依存する。仮想マシンが別ホストへ移動した場合など、同じMACが別ポートから見えるとスイッチが学習先を更新することがある。ただし同一MACが短時間で異なるポート間を往復するMACフラッピングは、L2ループ、二重接続、誤設定、仮想化の移動などの兆候となる。移動自体を即障害と断定せず、変更履歴とログを照合する。</p>
+<h2>18. L2ループが危険な理由</h2>
+<p>スイッチ同士を複数の経路で接続すると冗長性を持てるが、制御なしにL2の輪ができると、ブロードキャストや未知ユニキャストが繰り返し複製され得る。EthernetフレームにはIPのTTLのような通常のホップ数制限がないため、帯域圧迫、MACテーブルの不安定化、通信断が起きる。STP（Spanning Tree Protocol）は論理的にループのない転送構造を作る代表的な制御。すべての冗長リンクを無条件に同時転送するわけではない。</p>
+<h2>19. STPの基本と誤操作の危険</h2>
+<p>STPではスイッチがBPDU（Bridge Protocol Data Unit、制御情報）を交換し、ループを防ぐために一部ポートの転送を制限する。RSTPなどの改良方式もある。ポートがリンクUPでもSTPにより転送状態でない場合がある。障害時にSTPを停止すると、一時的に通信が変化してもL2ループを引き起こす危険があるため、根拠なく無効化しない。接続構成、ルートブリッジ、ポート状態、直近の配線変更を確認する。</p>
+<h2>20. VLANとブロードキャストドメイン</h2>
+<p>VLAN（Virtual LAN）は一台または複数台のスイッチ上でL2ネットワークを論理的に分ける仕組み。同じ物理スイッチでもVLAN10とVLAN20の端末は、通常L2フレームを直接やり取りできない。VLANを越えるにはL3のルーティングなどが必要。アクセス（端末用）ポートとトランク（複数VLANを運ぶ）ポートの詳細は次講で扱う。ここではMACテーブルの学習やフラッディングの範囲にVLANが関係する点が重要。</p>
+<h2>21. LinuxでNIC・リンク・MACを確認する</h2>
+<p>端末側でまずリンクとMACを確認する。管理権限が必要な情報もあるが、次の読み取り系コマンドは一般に状態確認に使う。実行例は未実行。</p>
+<pre><code class="language-bash">ip -br link
+ip -d link show dev ens192
+ip -s link show dev ens192</code></pre>
+<pre><code class="language-text">架空出力（抜粋）
+ens192 UP 02:11:22:33:44:55 &lt;BROADCAST,MULTICAST,UP,LOWER_UP&gt;
+2: ens192: &lt;BROADCAST,MULTICAST,UP,LOWER_UP&gt; mtu 1500 state UP
+    link/ether 02:11:22:33:44:55 brd ff:ff:ff:ff:ff:ff
+    RX: bytes packets errors dropped
+        92164  602      0       0</code></pre>
+<p><code>LOWER_UP</code>は下位リンクが稼働している手掛かり。<code>link/ether</code>はMAC、<code>mtu 1500</code>はMTU。<code>errors</code>や<code>dropped</code>は問題の手掛かりだが、原因はドライバ、輻輳、物理品質など多様であり、増加速度や対向ポートのカウンタと比較する。</p>
+<h2>22. LinuxでARP（近隣）情報を読む</h2>
+<p>IPv4のARP解決結果を調べるには<code>ip neigh show</code>を使う。IP→MACの対応であり、スイッチのMAC→ポートではない。</p>
+<pre><code class="language-bash">ip neigh show dev ens192</code></pre>
+<pre><code class="language-text">架空出力
+192.0.2.1 lladdr 02:aa:bb:cc:dd:01 REACHABLE
+192.0.2.20 lladdr 02:aa:bb:cc:dd:20 STALE
+192.0.2.30 FAILED</code></pre>
+<p><code>REACHABLE</code>は最近到達性が確認された状態、<code>STALE</code>は情報が古くなり再確認され得る状態、<code>FAILED</code>は近隣到達性確認に失敗した状態。STALEを即障害と決めない。FAILEDが継続する場合は宛先の稼働、VLAN、スイッチポート、ARP要求・応答を調べる。</p>
+<h2>23. WindowsでMAC・近隣・NIC状態を読む</h2>
+<p>Windows端末ではPowerShellの<code>Get-NetAdapter</code>と<code>Get-NetNeighbor</code>を使える。管理権限やOS版で表示が異なる。</p>
+<pre><code class="language-powershell">Get-NetAdapter | Select-Object Name,Status,MacAddress,LinkSpeed
+Get-NetNeighbor -AddressFamily IPv4 | Select-Object IPAddress,LinkLayerAddress,State,InterfaceAlias</code></pre>
+<pre><code class="language-text">架空出力（抜粋）
+Name     Status MacAddress        LinkSpeed
+Ethernet Up     02-11-22-33-44-55 1 Gbps
+IPAddress  LinkLayerAddress  State      InterfaceAlias
+192.0.2.1 02-AA-BB-CC-DD-01 Reachable  Ethernet</code></pre>
+<p>StatusがUpでも業務通信の成功は保証されない。近隣表に期待するゲートウェイがない場合は、IP設定、VLAN、L2転送、ARP応答のどこで止まったかを調べる。</p>
+<h2>24. スイッチでMAC学習状況を確認する</h2>
+<p>スイッチのCLIはベンダー・OS版で異なる。Cisco系の一例として<code>show mac address-table dynamic vlan 10</code>を挙げるが、機器によって構文・権限・表示形式は異なる。</p>
+<pre><code class="language-text">架空のCisco系CLI出力
+Switch# show mac address-table dynamic vlan 10
+Vlan  Mac Address       Type     Ports
+10    02aa.bbcc.dd0a    DYNAMIC  Gi1/0/1
+10    02aa.bbcc.dd20    DYNAMIC  Gi1/0/3
+10    02aa.bbcc.dd01    DYNAMIC  Gi1/0/24</code></pre>
+<p>WebのMACがポート3に学習されているなら、少なくともそのMACを送信元とするフレームがそのポート側から見えた手掛かり。今もWebが正常に動くことやIP/TCP到達性は保証しない。想定と異なるポートなら配線表、VM移動、ループ、ポート設定を調べる。</p>
+<h2>25. ポートエラーと物理層の切り分け</h2>
+<p>スイッチの<code>show interfaces</code>相当のコマンドでリンク状態、速度、CRC/FCSエラー、ドロップ、入力・出力カウンタを確認する。架空例：Gi1/0/3 is up, line protocol is up、input errors 126、CRC 120。CRCエラー増加はケーブル・光モジュール・対向NIC・物理信号品質などを疑う根拠だが、単独でケーブル断線を確定しない。対向のカウンタと増加時刻を比較し、交換は変更手順・影響範囲に従う。</p>
+<h2>26. フレームキャプチャで何を確認できるか</h2>
+<p>tcpdumpやWiresharkなどのパケットキャプチャではARP要求と応答、Ethernetの送信元・宛先MAC、EtherTypeなどを確認できる。ただしNICのオフロードやスイッチ転送方式により観測できる情報は変わり、通常の端末ポートでは他端末間のユニキャスト通信は見えない。スイッチのミラーポート（SPAN）などが必要な場合がある。業務通信には機微情報が含まれるため、取得範囲・保存先・承認を限定する。</p>
+<h2>27. 障害演習①：端末だけWebに接続できない</h2>
+<p>架空事例。09:20、同じフロアのPC-AとPC-Bで社内Webへの接続が不安定。別フロアは正常。DNSは正しく、両PCのIPとゲートウェイも構成表どおり。PC-Aでは<code>ip neigh</code>のゲートウェイがFAILEDになることがある。PC-Bは時々REACHABLE。スイッチのポートはリンクUP。候補はL2ループ、誤VLAN、ゲートウェイ障害、配線・NIC品質、ARP応答の欠落など。リンクUPだけでは原因を決めない。</p>
+<h2>28. 障害演習②：スイッチログとMACテーブル</h2>
+<p>架空の追加ログ：</p>
+<pre><code class="language-text">2026-12-08 09:18:42 SW-F1 %SW_MATM-4-MACFLAP_NOTIF:
+Host 02aa.bbcc.dd01 in vlan 10 is flapping between port Gi1/0/23 and port Gi1/0/24
+2026-12-08 09:18:43 SW-F1 %SPANTREE-2-LOOPGUARD_BLOCK:
+Loop guard blocking port Gi1/0/23 on VLAN0010</code></pre>
+<p>MACフラッピングは同一MACが短時間に異なるポートから学習された観測事実。STP関連ログは保護機能が動いた手掛かり。ただしログ文面は説明用に作った架空例で、実機の型番・版と完全一致するとは限らない。次はGi1/0/23・24の接続先、配線変更、STP状態、隣接スイッチのログを確認する。</p>
+<h2>29. 障害演習③：追加観測と原因仮説の評価</h2>
+<p>09:15の工事記録で、フロアスイッチと上位スイッチの間に予定外の二本目のケーブルが追加されていた。接続図とポート状態を照合すると、その経路がL2ループを形成し、STP保護によって一部通信が制限されている可能性が高い。MACフラッピングだけならVM移動など別原因もあり得るが、配線変更とSTPログが重なり、ループ仮説の確度が上がる。ゲートウェイを再起動する前に、変更内容と冗長化設計を確認する。</p>
+<h2>30. 障害演習④：安全な復旧と業務検証</h2>
+<p>ネットワーク責任者の承認を得て、誤接続と判断されたケーブルを計画に従い切り離す。変更前の配線写真、ポート設定、ログを保存し、切戻し条件を決める。作業後はMACフラッピングの停止、STPポート状態の安定、ARP解決、ゲートウェイへのIP疎通、WebのTCP/TLS/HTTP、業務ログイン・検索まで確認する。監視の静穏化だけで復旧完了としない。再発防止は配線台帳、変更承認、BPDU Guardなどの適切な適用を検討する。</p>
+<h2>31. 別事例：VLAN誤設定とMAC未学習</h2>
+<p>架空の別事例。PC-CはリンクUPだが、ゲートウェイへのARPがFAILED。スイッチでPC-CのMACはVLAN20のポート7に学習されているが、設計上はVLAN10に属するはずだった。PC-CからのブロードキャストARPはVLAN20に流れるため、VLAN10のゲートウェイには通常届かない。対策は設定票と実ポートを照合し、承認後に正しいVLANへ修正すること。ARPを手動で固定したりFWを全面開放したりしても、根本のL2分離を解消しない。</p>
+<h2>32. 設計判断：スイッチの冗長化とループ防止</h2>
+<p>上位スイッチを二重化すれば単一障害点を減らせる一方、L2ループを防ぐ設計が必要になる。STPで一部リンクを待機させる方式、適切なリンクアグリゲーション（複数物理リンクを論理的に束ねる）方式、L3で経路を分ける方式などが候補。機器の対応機能と障害要件に応じて選ぶ。異なる装置間のリンクを無条件に束ねることはできず、機器・構成ごとの制約がある。設計図、故障試験、切戻しをセットで準備する。</p>
+<h2>33. 設計判断：MAC学習のセキュリティ</h2>
+<p>スイッチは送信元MACを学習するため、攻撃者が多数の偽MACを送るとテーブルを圧迫する場合がある。Port Security、802.1X認証、DHCP Snooping、Dynamic ARP Inspectionなどは環境に応じた対策候補。ただし認証やMAC制限を急に導入すると、IP電話、仮想化ホスト、冗長NICなどの正当な通信まで遮断し得る。接続機器数と運用を調査し、検証・段階導入・例外管理を設計する。</p>
+<h2>34. Web/AP/DBと製品運用での応用</h2>
+<p>Web/AP/DBが別VLANに分かれていれば、L2スイッチが直接DBまでフレームを届けるわけではなく、L3ルーティングとFWが関わる。OracleのDB接続失敗では、サーバNICのリンク、ゲートウェイARP、スイッチMAC学習、L3経路、TCPリスナーの順に確認できる。JP1ジョブが共有先へ接続できないときも、DNSだけでなく対象セグメントのL2/L3を分ける。Citrix VDAの接続不良では仮想NICや仮想スイッチ、物理アップリンクのどこでフレームが失われるかを考える。製品固有のコマンドやポートは版・構成で変わる。</p>
+<h2>35. 障害報告の書き方</h2>
+<p>報告例：「09:20、フロアの端末で社内Web不安定。DNSとIP設定は正常、ゲートウェイARPが断続的にFAILED。スイッチでゲートウェイMACのポート間移動とSTP保護ログを確認。09:15の追加配線と整合するためL2ループを有力候補とした。責任者承認後、誤配線を切り離し、MAC学習・STP・ARP・TCP・HTTP・業務操作の復旧を確認。配線台帳と変更管理を改善する」。原因の確定度と未検証範囲を明示する。</p>
+<h2>36. 最終チェック：現場で説明できること</h2>
+<p>Ethernetはフレームを現在のリンクで運ぶ。MACはその区間の宛先、IPはネットワーク間の宛先。スイッチは受信フレームの送信元MACからMAC→ポートを学習し、既知宛先は該当ポートへ、未知宛先やブロードキャストは同じVLANの適切なポートへ転送する。ARPはIPv4→MACの解決であり、スイッチのMACテーブルとは別。リンクUP、ARP成功、TCP成功、業務成功は同義ではない。障害時はリンク・エラー→VLAN→MAC学習→ARP→L3→TCP/TLS/HTTP→業務の順で観測を重ねる。次講は第36講「VLAN・トランク・L2ネットワーク設計」。</p></article><nav><a href="034.html">前講：第34講</a> ｜ <a href="../index.html">講義一覧</a> ｜ 次講：第36講（未公開）</nav></main></body></html>
