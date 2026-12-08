@@ -1,0 +1,146 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第36講｜VLAN・トランク・L2ネットワーク設計</title><link rel="stylesheet" href="../style.css"><style>main{max-width:900px;margin:auto;padding:24px;line-height:1.9}article p{margin:0 0 1.15em}article h2{margin:2em 0 .85em}pre{overflow:auto;padding:16px;background:#f3f4f6}p{overflow-wrap:anywhere}img{max-width:100%;height:auto}table{width:100%;border-collapse:collapse;display:block;overflow-x:auto}td,th{border:1px solid #aab4c0;padding:8px;text-align:left}figure{margin:20px 0}figcaption{font-size:.85rem;color:#526071}</style></head><body><header><nav><a href="../index.html">講義一覧</a> ｜ <a href="../progress.html">進捗</a></nav></header><main><nav><a href="035.html">前講：第35講</a> ｜ 第36講 / 全224講 ｜ 次講：第37講（未公開）</nav><article><h1>第36講 VLAN・トランク・L2ネットワーク設計</h1>
+<p><strong>第4編 ネットワーク｜全224講中第36講</strong></p>
+<p><strong>到達目標</strong>：アクセスとトランク、802.1Qタグ、native VLAN、allowed VLAN、VLAN間ルーティングの内部動作を時系列で説明し、設定・ログからVLAN障害を切り分け、安全な設計・変更判断を行う。</p>
+<p><strong>参照と検証範囲</strong>：IEEE 802.1Qの一般原理とCisco系CLIを説明する。IEEE原文・製品版別マニュアルとの照合、実機コマンド実行は未実施。IPアドレス、MAC、構成、ログ、時刻は架空の教材例。実機での構文や既定値は機種・OS版ごとに確認する。</p>
+<p><strong>重要度</strong>：A必須＝VLAN境界、アクセス/トランク、タグ、allowed VLAN、VLAN間L3、正常処理、切り分け。B理解補助＝native VLAN、SVI、STP、コマンド、変更管理。C発展＝VLANホッピング、冗長化。</p>
+<h2>1. なぜVLANが必要か：同じスイッチでも通信できない</h2>
+<p>企業のフロアでは業務端末、サーバ、管理端末、ゲスト端末が同じ物理スイッチに接続されることがある。しかし全機器を同一L2ネットワークにすると、ARPブロードキャストが広がり、機器の分離や障害影響範囲の制御が難しくなる。VLANは物理スイッチを論理的に区切り、異なるブロードキャストドメインを作る。例として、VLAN10を業務端末、VLAN20をサーバ、VLAN99を管理用とする。VLAN番号はIPアドレスやセキュリティポリシーそのものではない。</p>
+<h2>2. 前講との接続：MAC学習にVLANという境界を加える</h2>
+<p>前講のL2スイッチは、受信フレームの送信元MACを見てポートを学習し、宛先MACで転送先を選んだ。VLANを導入すると、その学習・検索は通常VLAN単位で行われる。同じMACがVLAN10とVLAN20に存在しても、転送表では別のエントリとして扱える。ブロードキャストと未知ユニキャストの転送範囲もVLAN境界に制約される。つまりVLANは「フレームがどの集団の中を移動できるか」を決める仕組みである。</p>
+<h2>3. 構成図：二台のスイッチと二つのVLAN</h2>
+<figure><img src="../assets/lesson036/vlan-trunk.svg" alt="VLAN10とVLAN20、アクセス・トランク、L3ゲートウェイの構成図"><figcaption>VLAN10とVLAN20、アクセス・トランク、L3ゲートウェイの構成図</figcaption></figure>
+<p>架空構成：SW-Aのポート1にPC-A（VLAN10）、ポート2にAPサーバ（VLAN20）、SW-Bのポート1にPC-B（VLAN10）、ポート2にDBサーバ（VLAN20）。SW-AとSW-Bのポート24をトランクで接続し、VLAN10/20を運ぶ。SW-AにはVLAN間ルーティングを担うL3機器も接続される。図の実線は物理接続、色分けは論理的なVLAN所属であり、異なるVLAN間でL2フレームが直接転送される意味ではない。</p>
+<h2>4. VLAN IDとブロードキャストドメイン</h2>
+<p>IEEE 802.1Qで一般的なVLAN識別子（VID）は12ビット。通常利用する範囲は1〜4094で、0と4095は特別な意味・予約用途を持つ。VLAN10のARPブロードキャストは、適切に設定された同じVLAN10のポートへ広がるが、VLAN20へはそのまま流れない。異なるVLANで同じIPv4サブネットを設定する設計は、ARPが分断され通信障害を起こしやすい。通常はVLANごとに異なるIPサブネットを割り当てる。</p>
+<h2>5. アクセス（access）ポートの内部動作</h2>
+<p>アクセス（access）ポートは、通常一つのデータVLANに所属する端末接続用ポート。例：SW-A Gi1/0/1はVLAN10。PC-Aから通常のタグなしEthernetフレームが届くと、スイッチは受信ポートの設定に従い内部的にVLAN10として扱う。VLAN10の宛先に転送し、一般的なアクセスポートから出す際はタグなしで送る。端末は通常VLANタグを意識しない。音声VLANなど、実際のポートが複数種のトラフィックを扱う例外もある。</p>
+<h2>6. トランク（trunk）ポートの内部動作</h2>
+<p>トランクは複数のVLANのフレームを一本の物理リンクで運ぶ接続方式。SW-AとSW-Bを一本のケーブルで接続し、VLAN10とVLAN20を両方運べる。通常802.1QタグでどのVLANに属するフレームかを識別する。トランクはすべてのVLANを無条件に運ぶとは限らず、allowed VLAN（許可VLAN）で運搬対象を制限できる。両端の許可VLANが一致しないと、特定VLANだけ通信できないことがある。</p>
+<h2>7. 802.1Qタグの構造とフレームの変化</h2>
+<p>802.1QタグはEthernetフレームに4バイトの情報を加える。TPIDは通常0x8100、TCIに優先度情報（PCP）、DEI、12ビットのVIDが含まれる。タグは一般に送信元MACと元のEtherTypeの間に挿入される。例：タグなしフレームは宛先MAC→送信元MAC→EtherType→データ→FCS。タグ付きは宛先MAC→送信元MAC→TPID/TCI→EtherType→データ→FCS。タグ追加時はFCSも再計算される。タグの有無とIPヘッダは別問題である。</p>
+<h2>8. ネイティブVLANとは何か</h2>
+<p>一般的な802.1Qトランクでは、native VLAN（ネイティブVLAN）に属するフレームをタグなしで扱う構成がある。どのVLANをタグなしとして扱うかはトランク両端で整合させる必要がある。片側のnative VLANが10、もう片側が20なら、タグなしフレームが異なるVLANに分類され、漏えい・通信不良につながる。機器によってnative VLANのタグ付け動作や既定値は異なる。未使用の専用VLANを割り当てるなどの設計は組織の標準に従う。</p>
+<h2>9. VLAN間通信にはL3が必要</h2>
+<p>PC-A（192.0.2.10/24、VLAN10）がDB（198.51.100.20/24、VLAN20）にアクセスするとき、PC-Aは宛先IPが別サブネットだと判断し、ゲートウェイ192.0.2.1のMACをARPで解決する。スイッチはそのMAC宛てフレームをL3機器へ運ぶ。L3機器はIP経路表でVLAN20側を選び、必要なフィルタリングを行い、DBのMAC宛てに新しいEthernetフレームを送る。VLANを分けただけでは相互通信は成立しない。</p>
+<h2>10. L3スイッチとルータ、SVI</h2>
+<p>VLAN間ルーティングにはルータやL3スイッチを利用する。L3スイッチではSVI（Switched Virtual Interface）というVLANに対応した論理L3インターフェースを設け、例としてVlan10に192.0.2.1/24、Vlan20に198.51.100.1/24を割り当てることがある。SVIは物理ケーブルそのものではなく、VLANに対応するIP上の出入口。SVIがupでも、その先のFWポリシーやDBのTCP待受が正しいとは限らない。機器固有の動作条件は別途確認する。</p>
+<h2>11. 正常時系列①：同一VLANで別スイッチへ</h2>
+<p>PC-AとPC-BはどちらもVLAN10、ただしSW-AとSW-Bに分かれている。①PC-AがPC-BのMACを知らなければARP要求を送る。②SW-Aは受信アクセスポートのVLAN10を識別する。③SW-AはVLAN10のARP要求をトランクへ送る際、通常VLAN10タグを付ける。④SW-Bはタグを読みVLAN10に分類する。⑤SW-BはVLAN10のPC-B側アクセスポートへタグなしで届ける。⑥PC-BのARP応答が逆方向に戻る。⑦両スイッチは送信元MACをVLAN10の転送表に学習する。</p>
+<h2>12. 正常時系列②：別VLANのDBへ</h2>
+<p>PC-AからVLAN20のDBへ送る場合、PC-AがARPで調べるのはDBではなくVLAN10側ゲートウェイのMAC。①PC-AはゲートウェイMAC宛てにIPパケットを送る。②L2スイッチがVLAN10内でゲートウェイへ転送。③L3機器は宛先IPと経路、ACL/FWポリシーを確認する。④VLAN20へ転送できる場合、DBのMACを解決してVLAN20のフレームを作る。⑤DBが受信しTCPやアプリケーション処理へ進む。VLAN10のフレームをタグだけ変えてDBへ直接流すわけではない。</p>
+<h2>13. 設定の責任分界：端末、L2、L3、FW</h2>
+<p>端末側ではIPアドレス・サブネットマスク・ゲートウェイ・NIC状態を確認する。L2スイッチではアクセスVLAN、トランク許可VLAN、native VLAN、STP、MACテーブルを確認する。L3機器ではSVI、IP経路、ARP/近隣情報を確認する。FWでは送信元・宛先・ポートの許可を確認する。DNSは名前→IPの解決であり、VLAN間転送の許可を決めるものではない。障害時は担当範囲を跨ぐため、観測した境界ごとに担当チームへ根拠を渡す。</p>
+<h2>14. アクセス・トランク・L3の比較表</h2>
+<table><thead><tr><th>項目</th><th>アクセスポート</th><th>トランクポート</th><th>L3インターフェース</th></tr></thead><tbody><tr><td>主な役割</td><td>端末を一つのデータVLANに収容</td><td>複数VLANをスイッチ間等で運ぶ</td><td>IPサブネット間を転送する</td></tr><tr><td>フレーム</td><td>通常タグなし</td><td>通常802.1Qタグ付き</td><td>L3処理後、出力リンクに応じて再カプセル化</td></tr><tr><td>主な確認</td><td>所属VLAN・リンク</td><td>許可VLAN・native VLAN</td><td>IP・経路・ACL/FW</td></tr><tr><td>典型障害</td><td>端末が誤VLAN</td><td>一部VLANのみ通らない</td><td>VLAN間の通信だけ失敗</td></tr></tbody></table>
+<p>表は一般的なデータVLANの例であり、音声VLAN、タグ付きアクセスポート、特殊なL3構成などの例外はある。</p>
+<h2>15. スイッチ設定例：アクセスVLAN</h2>
+<p>以下はCisco IOS系に似せた説明用設定例であり、機種・版・組織標準で構文が異なる。実機では読み取りコマンドで現状を確認し、変更は承認された検証環境に限定する。</p>
+<pre><code class="language-text">! 架空の設定例：SW-Aの端末ポート
+interface GigabitEthernet1/0/1
+ description PC-A VLAN10
+ switchport mode access
+ switchport access vlan 10
+ spanning-tree portfast</code></pre>
+<p><code>switchport mode access</code>はアクセスポート動作、<code>switchport access vlan 10</code>は所属データVLANを指定する。<code>spanning-tree portfast</code>は端末向けに転送開始を早める機能の例で、スイッチ間接続へ根拠なく適用しない。</p>
+<h2>16. スイッチ設定例：トランクと許可VLAN</h2>
+<pre><code class="language-text">! 架空の設定例：SW-AとSW-Bの接続
+interface GigabitEthernet1/0/24
+ description Uplink to SW-B
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20
+ switchport trunk native vlan 999</code></pre>
+<p><code>allowed vlan 10,20</code>は運ぶVLANを制限する。native VLAN999はタグなしの扱いを両端で合わせるための設計例であり、VLAN999を無条件に許可する意味ではない。native VLANの送受信と許可リストの関係は機種・版の仕様を確認する。SW-B側でVLAN20が許可されていなければ、VLAN10だけ正常でVLAN20が失敗することがある。</p>
+<h2>17. 設定例：SVIとルーティングの前提</h2>
+<pre><code class="language-text">! 架空のL3スイッチ設定イメージ
+ip routing
+interface Vlan10
+ ip address 192.0.2.1 255.255.255.0
+interface Vlan20
+ ip address 198.51.100.1 255.255.255.0</code></pre>
+<p><code>ip routing</code>の有効化、SVIの存在、VLANと有効ポートの状態などが動作条件になる。設定だけで通信許可が保証されるわけではない。ACL、FW、端末のデフォルトゲートウェイも確認する。IPアドレスは文書用の架空範囲を使用した。</p>
+<h2>18. スイッチ確認コマンド：show vlan brief</h2>
+<p>目的はアクセスVLANの所属とVLAN自体の存在を確認すること。Cisco系の一例：</p>
+<pre><code class="language-text">SW-A# show vlan brief
+VLAN Name                             Status    Ports
+1    default                          active    Gi1/0/5
+10   OFFICE                           active    Gi1/0/1
+20   SERVER                           active    Gi1/0/2
+99   MGMT                             active    Gi1/0/3</code></pre>
+<p>PC-AがGi1/0/1ならVLAN10に見える。ただしこの表示だけでトランクを通るVLANの状態を判断しない。トランクポートは一覧に期待どおり出ない場合があるため、次の<code>show interfaces trunk</code>を確認する。</p>
+<h2>19. スイッチ確認コマンド：show interfaces trunk</h2>
+<p>目的はトランク状態、許可VLAN、実際に転送可能なVLANを比較すること。</p>
+<pre><code class="language-text">SW-A# show interfaces trunk
+Port        Mode  Encapsulation Status    Native vlan
+Gi1/0/24    on    802.1q        trunking  999
+Port        Vlans allowed on trunk
+Gi1/0/24    10,20
+Port        Vlans allowed and active in management domain
+Gi1/0/24    10,20
+Port        Vlans in spanning tree forwarding state and not pruned
+Gi1/0/24    10,20</code></pre>
+<p><code>allowed</code>に20があっても、VLAN20が存在しない、STPで転送不可、対向が不一致なら通信できないことがある。片側の出力だけで断定せずSW-B側も同じ項目を比較する。</p>
+<h2>20. MACテーブルをVLAN別に読む</h2>
+<pre><code class="language-text">SW-A# show mac address-table dynamic vlan 20
+Vlan  Mac Address       Type     Ports
+20    02aa.bbcc.dd20    DYNAMIC  Gi1/0/2
+20    02aa.bbcc.dd30    DYNAMIC  Gi1/0/24</code></pre>
+<p>この出力はVLAN20でAPのMACがローカルポート2、DBのMACがトランク24側に学習された架空例。DBが今も正常にTCP待受している保証ではない。DBのMACが消えた場合は、通信がしばらくなかったエージングか、トランクの遮断か、DB停止かを切り分ける。</p>
+<h2>21. Linux端末でVLANを調べる</h2>
+<p>Linuxでは<code>ip -d link show</code>でVLANサブインターフェースの情報を確認できる。一般のアクセスポートにつながるPCではタグ付きサブインターフェースがなくても正常。仮想化ホストやタグ付きサーバでは次のような出力がある。</p>
+<pre><code class="language-bash">ip -d link show
+ip -br addr
+ip route</code></pre>
+<pre><code class="language-text">架空出力（抜粋）
+3: ens192.20@ens192: &lt;BROADCAST,MULTICAST,UP,LOWER_UP&gt; mtu 1500
+    vlan protocol 802.1Q id 20 &lt;REORDER_HDR&gt;
+ens192.20 UP 198.51.100.30/24
+198.51.100.0/24 dev ens192.20 proto kernel scope link</code></pre>
+<p><code>id 20</code>が802.1QのVLAN識別子。端末側がタグ付きに設定されていても、対向ポートがタグなしアクセスなら不一致になる可能性がある。</p>
+<h2>22. Windows端末で確認する範囲</h2>
+<p>Windowsでは<code>Get-NetAdapter</code>、<code>Get-NetIPConfiguration</code>、<code>Get-NetRoute</code>、<code>Get-NetNeighbor</code>でNIC、IP、経路、近隣情報を確認できる。</p>
+<pre><code class="language-powershell">Get-NetAdapter | Select-Object Name,Status,MacAddress,LinkSpeed
+Get-NetIPConfiguration
+Get-NetRoute -AddressFamily IPv4
+Get-NetNeighbor -AddressFamily IPv4</code></pre>
+<p>標準的なWindowsコマンドだけで物理スイッチのアクセスポートVLANを確定できるわけではない。NICドライバ固有のVLAN設定や仮想スイッチ設定がある場合は別途確認し、スイッチ側の設定・配線台帳と突き合わせる。</p>
+<h2>23. 障害演習①：PC-Bだけサーバへ接続できない</h2>
+<p>架空の業務障害。09:05、SW-Bに接続したPC-Bは同じVLAN10のPC-Aと通信できるが、VLAN20のDBへのTCP接続が失敗する。SW-A側のPC-AからDBへの通信は成功。DNSの名前解決は両PCで正常。初期仮説は①SW-B側のVLAN20トランク不許可、②L3ゲートウェイの経路/ACL不備、③DB側のTCP待受不備、④PC-B側のIP設定不備。ただしPC-BとDBは異なるVLANなので、SW-BにVLAN20が届く必要があるかはL3ゲートウェイの位置に依存する。まず実際の通信経路を特定する。</p>
+<h2>24. 障害演習②：構成上の重要な分岐</h2>
+<p>今回のL3ゲートウェイはSW-A側にあり、PC-BのVLAN10トラフィックはトランクを通ってSW-Aのゲートウェイに到達する。したがってPC-B→DB通信では、SW-BのVLAN20がトランクに許可されていなくても、SW-A側でルーティングしてDBへ届けられる構成がある。この条件で「SW-BのVLAN20が不許可だからPC-BからDBへ行けない」と断定するのは誤り。実務では、端末とゲートウェイの所在を確認せずVLAN設定を変更してはいけない。</p>
+<h2>25. 障害演習③：観測を追加して真因を絞る</h2>
+<p>調査でPC-BのIPは192.0.2.21/24、GWは192.0.2.254、PC-AのGWは192.0.2.1と判明した。設計書ではVLAN10の正規ゲートウェイは192.0.2.1で、192.0.2.254は旧設備の撤去済みアドレス。PC-Bから192.0.2.1へのARPは成功し、192.0.2.254へのARPはFAILED。SW-A/SW-BのVLAN10トランクは転送中。観測事実からPC-Bの誤ゲートウェイ設定が有力。DHCP配布内容・手動設定・変更履歴を確認し、なぜ誤った値が設定されたかを追う。</p>
+<h2>26. 障害演習④：ログと切り分けの境界</h2>
+<pre><code class="language-text">架空の観測記録
+09:05 PC-B nslookup db.example.test -&gt; 198.51.100.20
+09:06 PC-B ipconfig -&gt; IPv4 192.0.2.21/24, Gateway 192.0.2.254
+09:07 PC-B arp -a -&gt; 192.0.2.1 02-aa-bb-cc-dd-01
+09:07 PC-B arp -a -&gt; 192.0.2.254 のエントリなし
+09:08 SW-B trunk VLAN10 forwarding, VLAN20 not allowed
+09:09 PC-A TCP 1521 success, PC-B TCP 1521 fail</code></pre>
+<p>DNS成功はL3通信成功を意味しない。VLAN20がSW-Bのトランクで不許可でも、この構成のPC-B→SW-Aゲートウェイ→DB経路の直接原因とは限らない。Oracleの1521/TCPは一般的な例であり、実環境ではリスナーポートが異なることがある。</p>
+<h2>27. 障害演習⑤：安全な復旧</h2>
+<p>PC-Bの誤ゲートウェイが静的設定由来であることを変更履歴と端末設定から確認。影響対象を列挙し、担当者承認のもと正規GWへ修正する。修正前の設定と切戻し方法を保存する。復旧判定はARPで192.0.2.1を解決、DB宛経路、TCP接続、DBアプリの認証・問い合わせ、監視の安定まで行う。DBのTCPが成功してもSQL処理の成功とは限らない。VLAN20のトランク不許可は設計上不要なら変更しない。必要な用途があるなら別変更として審査する。</p>
+<h2>28. 別の障害：同一VLANの端末間だけ通信不可</h2>
+<p>架空事例。PC-A（SW-A VLAN10）とPC-B（SW-B VLAN10）はIP設定が正しいが互いのARPがFAILED。SW-A側ではVLAN10がトランク許可、SW-B側ではallowed VLANが20のみ。これは同一VLAN10のフレームがスイッチ間を通れない説明と整合する。両端の許可VLAN、VLAN存在、STP転送状態を確認し、承認後にVLAN10の許可を整合させる。修正後はARP、ICMP、TCP、業務通信を確認する。先ほどの誤ゲートウェイ事例と対比して「どのVLANが実際にどの経路を通るか」を判断する。</p>
+<h2>29. native VLAN不一致の障害</h2>
+<p>架空事例。SW-AのGi1/0/24 native VLANは10、SW-Bは20。タグなしフレームがSW-AではVLAN10、SW-BではVLAN20に分類される可能性がある。ログにはnative VLAN mismatchの警告が出る場合があるが、機種やプロトコルによる。現状のトランク設定、タグの有無、対向のnative VLANを比較し、計画的に整合させる。セキュリティの観点でもタグなし通信の扱いを設計書で明確にする。</p>
+<h2>30. VLANホッピングと防御設計</h2>
+<p>VLANホッピングとは、設定不備などを悪用して想定外のVLANに通信を到達させる攻撃の総称。スイッチポートの意図しないトランク化やnative VLANの不適切な運用などが関連する。防御では端末ポートを明示的にaccess設定、不要VLANのトランク許可を外す、DTPなどの自動交渉を必要に応じ無効化、native VLANの整合、L3/FWのアクセス制御を組み合わせる。VLAN分離は単独で厳格なセキュリティ境界を保証するものではない。</p>
+<h2>31. STPとトランクの関係</h2>
+<p>トランクの物理リンクがUPで、VLANがallowedに存在しても、STPでそのVLANの転送が制限される場合がある。スイッチの実装によってSTPインスタンスの単位は異なり、VLAN単位の方式や複数VLANをまとめる方式がある。障害時は<code>show spanning-tree vlan 10</code>相当でポート状態を確認する。STPを無断停止して通信を通そうとするとL2ループを引き起こし得る。</p>
+<h2>32. 設計判断：VLANをどう分割するか</h2>
+<p>部署別、役割別、セキュリティ区分別、運用管理別などの分け方がある。細かく分けるほどL2ブロードキャストの範囲を小さくでき、L3/FWで通信を制御しやすいが、VLAN数・経路・ACL・監視・台帳管理が複雑になる。逆に一つの巨大VLANは管理が簡単に見えて障害影響が広がりやすい。Web/AP/DBでは、必要な通信だけを許可するためにセグメントを分け、要件に基づくACL/FWを設計する。</p>
+<h2>33. 設計判断：トランクの許可VLANを最小化する</h2>
+<p>トランクで全VLANを許可すると初期構築は容易でも、不要なブロードキャストや想定外のL2到達範囲が広がり得る。必要なVLANだけをallowedリストに設定し、両端の整合を管理する。変更時には新VLANの追加先を接続図から洗い出し、片側だけ更新しない。逆に必要なVLANを誤って除外すると一部業務だけが停止する。作業前後でVLAN別MAC学習、ARP、業務疎通を確認する。</p>
+<h2>34. 設計判断：冗長化・リンク集約・L3境界</h2>
+<p>トランクを二本にすれば単純に二倍の冗長性になるとは限らない。並列L2経路はSTPで一部が待機する場合があり、正しく設計されたLAG（Link Aggregation Group）なら複数物理リンクを論理的に束ねられる。LAGは両端の対応・設定整合が必要。さらにL3境界を適切に配置すると障害ドメインを小さくできる場合がある。要件は帯域、可用性、切替時間、機器対応、運用負荷、故障試験で比較する。</p>
+<h2>35. 運用変更：VLAN追加の事前確認</h2>
+<p>新しいVLAN30を追加するなら、①用途とIPサブネット②アクセス対象ポート③トランク通過経路④L3ゲートウェイ/SVI⑤ACL/FW⑥DHCP・DNS・監視⑦冗長経路・STP⑧切戻し方法を事前に設計する。VLANを作成するだけでは端末のIP設定やルーティングは自動完成しない。作業後は新旧VLANの正常系と禁止すべき通信の両方を確認する。禁止通信が通らないことも設計上の成功条件である。</p>
+<h2>36. 運用ログ：何が事実で何が推測か</h2>
+<p>架空ログ：<code>2026-12-09 10:15:22 SW-B VLAN 10 not allowed on Gi1/0/24</code>。これは設定上VLAN10が許可されていないという観測の例であり、必ずしもその時刻に発生した業務停止の唯一の原因ではない。別のログ：<code>2026-12-09 10:16:03 SW-A Native VLAN mismatch on Gi1/0/24</code>は対向設定の不整合を疑う材料。ログの文面は説明用で、実機のsyslog IDや表記と一致する保証はない。発生時刻、対象ポート、対向機器、変更履歴、実トラフィックを突き合わせる。</p>
+<h2>37. 製品運用：Oracle・JP1・Citrixでの境界</h2>
+<p>Oracle DBへの接続が失敗した場合、DBのリスナー停止だけでなく、APサーバのVLAN、DBサーバのVLAN、L3/FWの通信許可を分けて確認する。JP1のジョブ実行先が別セグメントなら、エージェント間通信の必要ポートとルーティング、FWの許可が必要。CitrixではVDA・Delivery Controller・仮想化ホストの仮想スイッチや物理トランクのVLAN整合が関係する。製品固有のポートや構成は版別・設計別の資料確認が必要であり、一般例をそのまま本番設定にしない。</p>
+<h2>38. 障害報告の書き方</h2>
+<p>例：「09:05 PC-BからDBへの接続失敗。DNS解決は成功、PC-Aから同DBは正常。PC-BのGWが設計192.0.2.1に対して192.0.2.254であることを確認。トランクVLAN20不許可も観測したが、ゲートウェイがSW-A側にあるため当該通信経路の直接原因とは判断しない。承認後にPC-BのGWを修正し、ARP、TCP、DB問い合わせを確認。誤設定の配布経路を追加調査」。事実・仮説・対策・未確認点を区別する。</p>
+<h2>39. 最終まとめ：L2とL3の境界を言葉にする</h2>
+<p>アクセスは通常一つのVLANに端末を収容し、トランクはタグで複数VLANを運ぶ。スイッチはVLAN内でMAC学習・転送し、VLANを越えるにはL3ルーティングが必要。allowed VLANとnative VLANは別の設定項目で、両端整合が重要。リンクUP・VLAN許可・STP転送・ARP・TCP・業務成功は別々に確認する。障害では最初に実際の通信経路とゲートウェイ位置を描き、関係のないトランクVLANを変更しない。次講は第37講「IPアドレス・サブネット・CIDR」。</p></article><nav><a href="035.html">前講：第35講</a> ｜ <a href="../index.html">講義一覧</a> ｜ 次講：第37講（未公開）</nav></main></body></html>
