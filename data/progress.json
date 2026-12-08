@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 34,
+  "completed_count": 35,
   "lessons": [
     {
       "number": 1,
@@ -1001,10 +1001,34 @@
     },
     {
       "number": 35,
-      "status": "not_started",
-      "attempts": [],
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-09",
+          "answers": [
+            "C",
+            "A",
+            "D",
+            "B",
+            "C",
+            "A",
+            "D",
+            "B",
+            "A",
+            "C"
+          ],
+          "score": 15,
+          "max_score": 15,
+          "correct_count": 10,
+          "notes": "第35講の四択10問15点満点を全問正解。Ethernet/MACの区間識別、送信元MAC学習、未知ユニキャストのVLAN内フラッディング、ARPとMACテーブルの違い、次ホップMAC、STALEの解釈、スイッチCLI、MACフラッピング・STP、VLAN誤設定、安全な復旧を適切に判断。全40選択肢解説済み。四択上の明確な弱点なし。実機操作は未評価。"
+        }
+      ],
       "weaknesses": [],
-      "review_topics": []
+      "review_topics": [
+        "発展：Linux ip neighとスイッチMACテーブルを照合し、IPv4→MAC→ポートを追跡する",
+        "発展：MACフラッピングの原因をL2ループ・VM移動・NIC冗長化の観測から判別する",
+        "発展：STP・VLAN・リンク状態を安全に検証し、業務レベルまで復旧確認する"
+      ]
     },
     {
       "number": 36,
