@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 35,
+  "completed_count": 36,
   "lessons": [
     {
       "number": 1,
@@ -1032,10 +1032,34 @@
     },
     {
       "number": 36,
-      "status": "not_started",
-      "attempts": [],
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-10",
+          "answers": [
+            "C",
+            "A",
+            "D",
+            "B",
+            "C",
+            "A",
+            "D",
+            "B",
+            "A",
+            "C"
+          ],
+          "score": 15,
+          "max_score": 15,
+          "correct_count": 10,
+          "notes": "第36講の四択10問15点満点を全問正解。VLANのブロードキャスト分離、accessポートのタグなし受信、802.1Qトランク、native VLAN不一致、VLAN間L3ルーティング、allowed VLANとSTP、ゲートウェイ所在に依存する経路判断、誤GWの安全な復旧、同一VLANのトランク不許可、VLAN追加変更設計を適切に判断。全40選択肢の適用条件と今回不適切な理由を解説。四択上の明確な弱点なし。実機操作は未評価。"
+        }
+      ],
       "weaknesses": [],
-      "review_topics": []
+      "review_topics": [
+        "発展：端末→access→trunk→L3ゲートウェイ→宛先のVLAN・MAC・IP経路を図示する",
+        "発展：show vlan brief・show interfaces trunk・show spanning-tree・MACテーブルを照合しL2遮断点を特定する",
+        "発展：VLAN追加の許可VLAN・SVI・FW・監視・禁止通信・切戻しを含む変更手順書を作成する"
+      ]
     },
     {
       "number": 37,
