@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 36,
+  "completed_count": 37,
   "lessons": [
     {
       "number": 1,
@@ -1063,10 +1063,34 @@
     },
     {
       "number": 37,
-      "status": "not_started",
-      "attempts": [],
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-10",
+          "answers": [
+            "C",
+            "B",
+            "D",
+            "A",
+            "C",
+            "D",
+            "B",
+            "A",
+            "C",
+            "D"
+          ],
+          "score": 15,
+          "max_score": 15,
+          "correct_count": 10,
+          "notes": "再構成版理解度チェック全10問正解。CIDR境界、通常ホスト数、同一サブネット、次ホップARP、RFC1918、最長一致、ip route get、誤マスク、誤静的経路と潜在障害の区別、重複を避けたVLAN追加設計を適切に判断。全40選択肢の適用条件・正誤理由を解説。四択上の明確な弱点なし。実機操作・自力構成図は未評価。"
+        }
+      ],
       "weaknesses": [],
-      "review_topics": []
+      "review_topics": [
+        "発展：宛先IP・次ホップIP・宛先MACの違いを自力で説明する",
+        "発展：ip route getとip neighを組み合わせて通信停止箇所を特定する",
+        "発展：必要台数からCIDRを選択し重複・予約・増設余地を考慮する"
+      ]
     },
     {
       "number": 38,
