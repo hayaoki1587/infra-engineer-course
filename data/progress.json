@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 37,
+  "completed_count": 38,
   "lessons": [
     {
       "number": 1,
@@ -1094,10 +1094,34 @@
     },
     {
       "number": 38,
-      "status": "not_started",
-      "attempts": [],
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-11",
+          "answers": [
+            "B",
+            "D",
+            "A",
+            "C",
+            "B",
+            "A",
+            "D",
+            "C",
+            "B",
+            "A"
+          ],
+          "score": 15,
+          "max_score": 15,
+          "correct_count": 10,
+          "notes": "全問正解。ARP次ホップ、近隣状態、NDP、ICMP、traceroute、誤VLAN切り分け、ICMPv6設計を理解。実機操作は未評価。"
+        }
+      ],
       "weaknesses": [],
-      "review_topics": []
+      "review_topics": [
+        "ip route get・ip neigh・tcpdumpによる実機切り分け",
+        "ICMP疎通とTCP・業務疎通の区別",
+        "RA・NDP・リンクローカルとIPv6経路"
+      ]
     },
     {
       "number": 39,
