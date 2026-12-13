@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 38,
+  "completed_count": 39,
   "lessons": [
     {
       "number": 1,
@@ -1125,10 +1125,35 @@
     },
     {
       "number": 39,
-      "status": "not_started",
-      "attempts": [],
-      "weaknesses": [],
-      "review_topics": []
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-13",
+          "answers": [
+            "C",
+            "A",
+            "D",
+            "B",
+            "A",
+            "B",
+            "D",
+            "A",
+            "C",
+            "B"
+          ],
+          "score": 14,
+          "max_score": 15,
+          "correct_count": 9,
+          "notes": "Q5誤答。経路検索とARP成功の区別を復習。実務応用・障害設計全問正解。実機操作未評価。"
+        }
+      ],
+      "weaknesses": [
+        "ip route getの結果とARPによる次ホップMAC解決の区別"
+      ],
+      "review_topics": [
+        "ip route get・ip neigh・TCP接続試験の確認範囲",
+        "経路あり・ARP FAILEDの障害切り分け"
+      ]
     },
     {
       "number": 40,
