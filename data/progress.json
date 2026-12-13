@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 39,
+  "completed_count": 40,
   "lessons": [
     {
       "number": 1,
@@ -1157,10 +1157,36 @@
     },
     {
       "number": 40,
-      "status": "not_started",
-      "attempts": [],
-      "weaknesses": [],
-      "review_topics": []
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-13",
+          "answers": [
+            "B",
+            "D",
+            "A",
+            "C",
+            "B",
+            "C",
+            "D",
+            "C",
+            "B",
+            "D"
+          ],
+          "score": 13,
+          "max_score": 15,
+          "correct_count": 9,
+          "notes": "Q6誤答。待受IPとTCP受信ウィンドウの役割を区別する。基礎・障害設計全問正解。実機操作未評価。"
+        }
+      ],
+      "weaknesses": [
+        "ssの待受IPの読み取りとTCP受信ウィンドウの役割の区別"
+      ],
+      "review_topics": [
+        "127.0.0.1・実IP・0.0.0.0の待受範囲",
+        "TCP接続確立とフロー制御の違い",
+        "ss -lntp・nc・tcpdumpによる接続障害の切り分け"
+      ]
     },
     {
       "number": 41,
