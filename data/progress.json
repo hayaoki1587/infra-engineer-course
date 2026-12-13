@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 40,
+  "completed_count": 41,
   "lessons": [
     {
       "number": 1,
@@ -1190,10 +1190,35 @@
     },
     {
       "number": 41,
-      "status": "not_started",
-      "attempts": [],
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-13",
+          "answers": [
+            "C",
+            "A",
+            "D",
+            "B",
+            "A",
+            "D",
+            "C",
+            "B",
+            "A",
+            "D"
+          ],
+          "score": 15,
+          "max_score": 15,
+          "correct_count": 10,
+          "notes": "全問正解。前講の受信ウィンドウの弱点は今回の四択で改善確認。実機操作・独力での障害分析は未評価。"
+        }
+      ],
       "weaknesses": [],
-      "review_topics": []
+      "review_topics": [
+        "rwnd・cwnd・未確認データ量の関係",
+        "Zero Window広告側のRecv-Qとアプリ処理の確認",
+        "RTT・帯域遅延積・Window Scaleの性能判断",
+        "ss・tcpdumpによる実機観測"
+      ]
     },
     {
       "number": 42,
