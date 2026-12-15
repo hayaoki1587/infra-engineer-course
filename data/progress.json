@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 41,
+  "completed_count": 42,
   "lessons": [
     {
       "number": 1,
@@ -1222,10 +1222,34 @@
     },
     {
       "number": 42,
-      "status": "not_started",
-      "attempts": [],
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-16",
+          "answers": [
+            "B",
+            "D",
+            "A",
+            "C",
+            "B",
+            "D",
+            "C",
+            "A",
+            "D",
+            "B"
+          ],
+          "score": 15,
+          "max_score": 15,
+          "correct_count": 10,
+          "notes": "全問正解。hosts/NSS、再帰DNS、TTL、負キャッシュ、TCP53、変更設計と複合障害切り分けを理解。実機操作は未評価。"
+        }
+      ],
       "weaknesses": [],
-      "review_topics": []
+      "review_topics": [
+        "getent・dig・権威DNSへの直接問い合わせによる実機切り分け",
+        "TTL短縮・旧VIP並行稼働・既存接続の変更設計",
+        "アプリ独自キャッシュとOS・再帰DNSキャッシュの区別"
+      ]
     },
     {
       "number": 43,
