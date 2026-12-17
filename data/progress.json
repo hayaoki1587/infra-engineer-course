@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 43,
+  "completed_count": 44,
   "lessons": [
     {
       "number": 1,
@@ -1284,10 +1284,35 @@
     },
     {
       "number": 44,
-      "status": "not_started",
-      "attempts": [],
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-18",
+          "answers": [
+            "C",
+            "A",
+            "D",
+            "B",
+            "C",
+            "D",
+            "A",
+            "B",
+            "D",
+            "C"
+          ],
+          "score": 15,
+          "max_score": 15,
+          "correct_count": 10,
+          "notes": "全問正解。DNS・TCP・TLS・HTTPの段階別切り分け、証明書検証、SNI、LB終端・再暗号化を理解。実機操作は未評価。"
+        }
+      ],
       "weaknesses": [],
-      "review_topics": []
+      "review_topics": [
+        "curl -v・--resolveによる段階別切り分け",
+        "SNI・SAN・証明書チェーンの実機確認",
+        "LB終端・再暗号化・パススルーと上流証明書検証",
+        "HTTP成功と業務成功の区別"
+      ]
     },
     {
       "number": 45,
