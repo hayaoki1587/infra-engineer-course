@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第45講 ファイアウォール・ACL・ステートフル制御</title><link rel="stylesheet" href="../style.css"></head><body><main><nav><a href="044.html">前講：第44講</a> ｜ <a href="../index.html">講義一覧</a> ｜ 次講：第46講（未公開）</nav><article><h1>第45講 ファイアウォール・ACL・ステートフル制御</h1>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第45講 ファイアウォール・ACL・ステートフル制御</title><link rel="stylesheet" href="../style.css"></head><body><main><nav><a href="044.html">前講：第44講</a> ｜ <a href="../index.html">講義一覧</a> ｜ <a href="046.html">次講：第46講</a></nav><article><h1>第45講 ファイアウォール・ACL・ステートフル制御</h1>
 <p>到達目標：通信方向とIP・ポートから許可ルールを設計し、状態管理とログから障害を切り分ける。重要度A：基本ルール・戻り通信・障害対応、B：配置・変更設計、C：状態表の容量。参照候補：RFC 9293、Linux nftables公式文書、Microsoft Windows Firewall公式文書（原文未照合）。以下は架空構成・架空ログで、コマンドは未実行。</p>
 <h2>1. ファイアウォールとは</h2>
 <p>サーバがネットワークに接続されると、経路が存在する相手から通信が届き得る。しかしDBを全端末に公開する必要はない。FW（Firewall、ファイアウォール）は通過する通信を条件に照らし、許可または拒否する仕組みである。経路制御が行き先を決めるのに対し、FWは通してよいかを決める。許可しても経路や待受がなければ接続は成功しない。</p>
@@ -89,4 +89,4 @@ sudo tcpdump -ni eth0 'host 10.20.30.40 and tcp port 1521'
 <h2>19. 状態表容量と運用設計</h2>
 <p>状態管理は接続ごとの記録を必要とするため、同時接続数や新規接続率が増えると装置の容量を消費する。状態表使用率、破棄カウンタ、CPU、接続開始率を監視する。容量不足とルール拒否はログや指標で区別する。タイムアウト短縮は容量を節約できるが正常なアイドル接続を切る恐れがある。増強、接続再利用、適切なタイムアウトを負荷試験と業務要件から判断する。</p>
 <h2>20. まとめ</h2>
-<p>経路は行き先、FWは通過可否、待受はサービスの入口を担当する。ステートレスは個々のパケットを評価し、ステートフルは通信履歴を使う。戻り通信と逆方向の新規接続を区別する。障害時は送信元・宛先IPとポート、方向、時刻、ルールIDを揃え、経路・待受・キャプチャ・FWログを突き合わせる。復旧は必要最小限の変更と業務レベルの検証で完了する。</p></article><nav><a href="044.html">前講：第44講</a> ｜ <a href="../index.html">講義一覧</a> ｜ 次講：第46講（未公開）</nav></main></body></html>
+<p>経路は行き先、FWは通過可否、待受はサービスの入口を担当する。ステートレスは個々のパケットを評価し、ステートフルは通信履歴を使う。戻り通信と逆方向の新規接続を区別する。障害時は送信元・宛先IPとポート、方向、時刻、ルールIDを揃え、経路・待受・キャプチャ・FWログを突き合わせる。復旧は必要最小限の変更と業務レベルの検証で完了する。</p></article><nav><a href="044.html">前講：第44講</a> ｜ <a href="../index.html">講義一覧</a> ｜ <a href="046.html">次講：第46講</a></nav></main></body></html>
