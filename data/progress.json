@@ -2,7 +2,7 @@
   "schema_version": 1,
   "curriculum_version": "1.0",
   "total_lessons": 224,
-  "completed_count": 44,
+  "completed_count": 45,
   "lessons": [
     {
       "number": 1,
@@ -1316,10 +1316,36 @@
     },
     {
       "number": 45,
-      "status": "not_started",
-      "attempts": [],
-      "weaknesses": [],
-      "review_topics": []
+      "status": "completed",
+      "attempts": [
+        {
+          "date": "2026-12-19",
+          "answers": [
+            "C",
+            "A",
+            "D",
+            "B",
+            "C",
+            "D",
+            "C",
+            "A",
+            "C",
+            "B"
+          ],
+          "score": 13,
+          "max_score": 15,
+          "correct_count": 9,
+          "notes": "Q7誤答。DB発の新規SSH接続の送信元・宛先を逆に選択。状態管理・ログ・障害設計は正解。実機操作未評価。"
+        }
+      ],
+      "weaknesses": [
+        "逆方向の新規接続に必要なFW許可ルールの送信元・宛先の判断"
+      ],
+      "review_topics": [
+        "通信開始主体と宛先サービスの特定",
+        "既存接続の応答と逆方向の新規接続の区別",
+        "SSH新規接続の宛先TCP22と一時送信元ポート"
+      ]
     },
     {
       "number": 46,
